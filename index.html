@@ -107,7 +107,7 @@ textarea{resize:none}
 <div id="screen-login" class="screen active">
   <div class="login-header">
     <div class="login-logo"><i class="ti ti-bug"></i><span>PestTrack</span></div>
-    <div class="login-tagline">Field inspection management · build 2026-10-24b</div>
+    <div class="login-tagline">Field inspection management · build 2026-11-10a</div>
   </div>
   <div class="body">
     <div id="setup-warning" class="setup-card" style="display:none">
@@ -147,7 +147,8 @@ textarea{resize:none}
     <p style="font-size:13px;color:var(--text2)" id="tech-greeting"></p>
     <p class="section-hd">Active sites</p>
     <div id="site-list"></div>
-    <div style="margin-top:auto;padding-top:8px">
+    <div id="diag" style="font-size:11px;color:var(--text3);text-align:center;margin-top:auto;padding-top:8px"></div>
+    <div style="padding-top:8px">
       <button class="btn btn-ghost" onclick="signOut()"><i class="ti ti-logout"></i> Sign out</button>
     </div>
   </div>
@@ -209,18 +210,43 @@ textarea{resize:none}
 const PREBAKED_URL = 'http://192.168.0.14:3000';
 const PREBAKED_KEY = '37a1ad66c154c8eb01b8084d3519aaccb784d9d131d725ac50c8817298e62b07';
 var _recMap = null; // today's records by unit id; rebuilt after every change
+// ── STORAGE ─────────────────────────────────────────────────────────────────
+// Phones give a page only ~5 MB of localStorage. pt_records used to keep EVERY inspection
+// ever made, so after a few weeks a write would throw "quota exceeded" — and the save
+// silently did nothing. Now: writes are wrapped, old records are pruned, and failures are loud.
+function lsSet(key, value) {
+  try { localStorage.setItem(key, value); return; }
+  catch (e) {
+    pruneRecords();            // free space, then try once more
+    localStorage.setItem(key, value); // throws again if still full — callers report it
+  }
+}
+function pruneRecords() {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const pendingIds = new Set(JSON.parse(localStorage.getItem('pt_pending') || '[]').map(r => r.id));
+    const keep = JSON.parse(localStorage.getItem('pt_records') || '[]')
+      .filter(r => r.tech_date === day || pendingIds.has(r.id));
+    localStorage.setItem('pt_records', JSON.stringify(keep));
+    _recMap = null;
+  } catch (e) { /* nothing more we can do */ }
+}
+function storageKB() {
+  try { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } return Math.round(n * 2 / 1024); }
+  catch { return -1; }
+}
 const DB = {
   get url()     { return PREBAKED_URL || localStorage.getItem('pt_url') || ''; },
   get anonKey() { return PREBAKED_KEY || localStorage.getItem('pt_anon_key') || ''; },
   get records() { try { return JSON.parse(localStorage.getItem('pt_records') || '[]'); } catch { return []; } },
-  set records(v){ _recMap = null; localStorage.setItem('pt_records', JSON.stringify(v)); },
+  set records(v){ _recMap = null; lsSet('pt_records', JSON.stringify(v)); },
   get pending() { try { return JSON.parse(localStorage.getItem('pt_pending') || '[]'); } catch { return []; } },
-  set pending(v){ localStorage.setItem('pt_pending', JSON.stringify(v)); },
+  set pending(v){ lsSet('pt_pending', JSON.stringify(v)); },
   // Offline cache of remote data
   get cachedSites() { try { return JSON.parse(localStorage.getItem('pt_sites_cache') || 'null'); } catch { return null; } },
-  set cachedSites(v){ localStorage.setItem('pt_sites_cache', JSON.stringify(v)); },
+  set cachedSites(v){ lsSet('pt_sites_cache', JSON.stringify(v)); },
   get cachedTechs() { try { return JSON.parse(localStorage.getItem('pt_techs_cache') || 'null'); } catch { return null; } },
-  set cachedTechs(v){ localStorage.setItem('pt_techs_cache', JSON.stringify(v)); },
+  set cachedTechs(v){ lsSet('pt_techs_cache', JSON.stringify(v)); },
 };
 
 const app = { tech: null, site: null, location: null, unit: null, online: navigator.onLine };
@@ -284,12 +310,16 @@ async function loadRemoteData() {
     const locMap = {};
     locations.forEach(l => { locMap[l.id] = { ...l, units: [] }; });
     units.forEach(u => { if (locMap[u.location_id]) locMap[u.location_id].units.push(u); });
+    const slimU = u => ({ id: u.id, label: u.label, barcode: u.barcode, unit_type: u.unit_type, location_id: u.location_id });
     const builtSites = sites.map(s => ({
-      ...s,
-      locations: locations.filter(l => l.site_id === s.id).map(l => locMap[l.id]),
+      id: s.id, name: s.name, address: s.address,
+      locations: locations.filter(l => l.site_id === s.id).map(l => ({
+        id: l.id, name: l.name, icon: l.icon, site_id: l.site_id,
+        units: (locMap[l.id].units || []).map(slimU),
+      })),
     }));
     DB.cachedSites = builtSites;
-    DB.cachedTechs = techs;
+    DB.cachedTechs = techs.map(t => ({ id: t.id, name: t.name, initials: t.initials }));
     showTechsFromCache();
   } catch (e) {
     console.warn('Remote load failed, using cache:', e.message);
@@ -643,13 +673,21 @@ function saveRecord() {
     synced: false,
   };
 
-  DB.records = [...DB.records.filter(r => !(r.unit_id === u.id && r.tech_date === todayKey())), record];
-  DB.pending = [...DB.pending.filter(r => !(r.unit_id === u.id && r.tech_date === todayKey())), record];
+  try {
+    // Pending first: it is the copy that actually gets synced, so it matters most.
+    DB.pending = [...DB.pending.filter(r => !(r.unit_id === u.id && r.tech_date === todayKey())), record];
+    DB.records = [...DB.records.filter(r => !(r.unit_id === u.id && r.tech_date === todayKey())), record];
+  } catch (e) {
+    console.error('Save failed:', e);
+    alert('NOT SAVED — the phone storage is full or blocked (' + e.message + ').\n\nTell your supervisor. Do not clear the app data until this inspection has been recorded another way.');
+    return;
+  }
 
   if (!record.barcode_match) toast('⚠ Barcode mismatch — check unit', 'error');
   else toast('Saved' + (app.online ? ' — syncing…' : ' offline'), 'success');
 
   if (app.online) autoSync();
+  updateSyncBanner();
   setTimeout(() => { renderUnits(); renderLocations(); renderSites(); showScreen('screen-units'); }, 900);
 }
 
@@ -663,25 +701,47 @@ function clearRecord() {
 }
 
 // ── SYNC ──────────────────────────────────────────────────────────────────────
-async function autoSync() {
-  if (!app.online || !DB.pending.length || !DB.url || !DB.anonKey) return;
-  const batch = DB.pending;
-  try {
-    await sbFetch('pest_inspections', {
-      method: 'POST',
-      headers: { 'Prefer': 'resolution=merge-duplicates' },
-      body: JSON.stringify(batch),
-    });
-    const ids = new Set(batch.map(r => r.id));
-    DB.records = DB.records.map(r => ids.has(r.id) ? { ...r, synced: true } : r);
-    DB.pending  = [];
-    updateSyncBanner();
-    toast(batch.length + ' record' + (batch.length > 1 ? 's' : '') + ' synced', 'success');
-  } catch(e) {
-  console.error('Sync failed:', e);
-  toast('Sync failed: ' + e.message, 'error');
-  updateSyncBanner();
+let lastSyncError = '';
+let _syncing = false;
+async function postRecords(rows) {
+  await sbFetch('pest_inspections', { method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates' }, body: JSON.stringify(rows) });
 }
+async function autoSync() {
+  if (_syncing || !app.online || !DB.pending.length || !DB.url || !DB.anonKey) return;
+  _syncing = true;
+  const batch = DB.pending;
+  const done = new Set();
+  lastSyncError = '';
+  try {
+    try {
+      await postRecords(batch);
+      batch.forEach(r => done.add(r.id));
+    } catch (e) {
+      lastSyncError = e.message;
+      // A network failure (TypeError) means nothing got through. Anything else means the server
+      // rejected something — retry one by one so a single bad record can't block all the others.
+      if (!(e instanceof TypeError)) {
+        for (const r of batch) {
+          try { await postRecords([r]); done.add(r.id); }
+          catch (err) { lastSyncError = 'Record "' + (r.unit_label || r.id) + '": ' + err.message; }
+        }
+      }
+    }
+    if (done.size) {
+      // Re-read pending: the tech may have saved more records while we were syncing.
+      DB.records = DB.records.map(r => done.has(r.id) ? { ...r, synced: true } : r);
+      DB.pending = DB.pending.filter(r => !done.has(r.id));
+    }
+    if (done.size && done.size === batch.length) { lastSyncError = ''; toast(done.size + ' record' + (done.size > 1 ? 's' : '') + ' synced', 'success'); }
+    else toast('Sync problem: ' + (lastSyncError || 'unknown').slice(0, 120), 'error');
+  } catch (e) {
+    console.error('Sync failed:', e);
+    lastSyncError = e.message;
+    toast('Sync failed: ' + e.message, 'error');
+  } finally {
+    _syncing = false;
+    updateSyncBanner();
+  }
 }
 
 async function doSync() {
@@ -692,9 +752,12 @@ async function doSync() {
 function updateSyncBanner() {
   const n = DB.pending.length;
   const el = document.getElementById('sync-banner');
-  if (!el) return;
-  el.style.display = n > 0 ? 'flex' : 'none';
-  document.getElementById('sync-text').textContent = n + ' record' + (n > 1 ? 's' : '') + ' pending sync';
+  if (el) {
+    el.style.display = n > 0 ? 'flex' : 'none';
+    document.getElementById('sync-text').textContent = n + ' record' + (n > 1 ? 's' : '') + ' pending sync' + (lastSyncError ? ' — ' + lastSyncError.slice(0, 100) : '');
+  }
+  const d = document.getElementById('diag');
+  if (d) d.textContent = 'Pending: ' + n + ' · Storage: ' + storageKB() + ' KB · ' + (app.online ? 'online' : 'offline');
 }
 
 // ── CONFIRM ───────────────────────────────────────────────────────────────────
@@ -709,6 +772,7 @@ document.getElementById('confirm-ok-btn').addEventListener('click', () => {
 });
 
 // ── BOOT ──────────────────────────────────────────────────────────────────────
+pruneRecords();
 updateConn();
 loadRemoteData();
 
