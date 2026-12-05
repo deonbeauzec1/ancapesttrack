@@ -98,6 +98,19 @@ textarea{resize:none}
 .setup-card{background:var(--warn-bg);border:1px solid rgba(217,119,6,0.25);border-radius:var(--radius);padding:14px 16px}
 .setup-card p{font-size:13px;color:var(--warn);line-height:1.5}
 .setup-card strong{font-weight:600}
+.special-btn{background:#fff7ed;color:#9a3412;border:1px solid rgba(234,88,12,0.25)}
+.row-icon.orange{background:#ffedd5;color:#9a3412}
+.chem-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;background:var(--surface2);border-radius:var(--radius-sm);margin-bottom:8px;position:relative}
+.chem-row .full{grid-column:1/-1}
+.chem-row input,.chem-row select{background:#fff;padding:9px 11px;font-size:14px}
+.chem-del{position:absolute;top:6px;right:6px;background:none;border:none;color:var(--danger);font-size:18px;cursor:pointer;padding:2px}
+.photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.photo-cell{position:relative;aspect-ratio:1;border-radius:var(--radius-sm);overflow:hidden;background:var(--surface3);display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:11px;text-align:center}
+.photo-cell img{width:100%;height:100%;object-fit:cover}
+.photo-cell button{position:absolute;top:4px;right:4px;background:rgba(0,0,0,0.55);color:#fff;border:none;border-radius:50%;width:24px;height:24px;font-size:14px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.photo-add{border:2px dashed var(--border2);background:var(--surface2);cursor:pointer;flex-direction:column;gap:4px;font-size:12px;color:var(--text2)}
+.photo-add i{font-size:22px}
+.req{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -107,7 +120,7 @@ textarea{resize:none}
 <div id="screen-login" class="screen active">
   <div class="login-header">
     <div class="login-logo"><i class="ti ti-bug"></i><span>PestTrack</span></div>
-    <div class="login-tagline">Field inspection management · build 2026-11-10a</div>
+    <div class="login-tagline">Field inspection management · build 2026-12-05a</div>
   </div>
   <div class="body">
     <div id="setup-warning" class="setup-card" style="display:none">
@@ -162,6 +175,9 @@ textarea{resize:none}
   </div>
   <div class="body">
     <p class="section-hd" id="loc-site-label"></p>
+    <button class="btn special-btn" onclick="openSpecial()"><i class="ti ti-alert-octagon"></i> Log special visit at this site</button>
+    <div id="special-today"></div>
+    <p class="section-hd">Routine inspection</p>
     <div id="location-list"></div>
   </div>
 </div>
@@ -185,6 +201,15 @@ textarea{resize:none}
     <h1 id="inspect-title">Inspect</h1>
   </div>
   <div class="body" id="inspect-body"></div>
+</div>
+
+<!-- SPECIAL VISIT -->
+<div id="screen-special" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="leaveSpecial()"><i class="ti ti-arrow-left"></i></button>
+    <h1 id="special-title">Special visit</h1>
+  </div>
+  <div class="body" id="special-body"></div>
 </div>
 
 <!-- Confirm modal -->
@@ -229,6 +254,10 @@ function pruneRecords() {
       .filter(r => r.tech_date === day || pendingIds.has(r.id));
     localStorage.setItem('pt_records', JSON.stringify(keep));
     _recMap = null;
+    const spPending = new Set(JSON.parse(localStorage.getItem('pt_special_pending') || '[]').map(r => r.id));
+    const spKeep = JSON.parse(localStorage.getItem('pt_special_records') || '[]')
+      .filter(r => r.tech_date === day || spPending.has(r.id));
+    localStorage.setItem('pt_special_records', JSON.stringify(spKeep));
   } catch (e) { /* nothing more we can do */ }
 }
 function storageKB() {
@@ -247,6 +276,41 @@ const DB = {
   set cachedSites(v){ lsSet('pt_sites_cache', JSON.stringify(v)); },
   get cachedTechs() { try { return JSON.parse(localStorage.getItem('pt_techs_cache') || 'null'); } catch { return null; } },
   set cachedTechs(v){ lsSet('pt_techs_cache', JSON.stringify(v)); },
+  // Special visits: same pattern as inspections. Photos are NOT kept here (too big for
+  // localStorage) — they live in IndexedDB (PhotoStore) until uploaded.
+  get specials()        { try { return JSON.parse(localStorage.getItem('pt_special_records') || '[]'); } catch { return []; } },
+  set specials(v)       { lsSet('pt_special_records', JSON.stringify(v)); },
+  get specialPending()  { try { return JSON.parse(localStorage.getItem('pt_special_pending') || '[]'); } catch { return []; } },
+  set specialPending(v) { lsSet('pt_special_pending', JSON.stringify(v)); },
+};
+
+// ── PHOTO STORE (IndexedDB) ──────────────────────────────────────────────────
+// Holds compressed JPEG blobs for special-visit photos until they have been uploaded.
+// A blob is deleted only after the server confirms it has the file.
+const PhotoStore = {
+  _db: null,
+  open() {
+    if (this._db) return Promise.resolve(this._db);
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('pesttrack', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('photos');
+      req.onsuccess = () => { this._db = req.result; resolve(this._db); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async _tx(mode, fn) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('photos', mode);
+      const r = fn(tx.objectStore('photos'));
+      tx.oncomplete = () => resolve(r && r.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Photo storage aborted (phone storage full?)'));
+    });
+  },
+  put(name, blob) { return this._tx('readwrite', s => s.put(blob, name)); },
+  get(name)       { return this._tx('readonly',  s => s.get(name)); },
+  del(name)       { return this._tx('readwrite', s => s.delete(name)); },
 };
 
 const app = { tech: null, site: null, location: null, unit: null, online: navigator.onLine };
@@ -466,6 +530,7 @@ function selectSite(id) {
   document.getElementById('loc-title').textContent = app.site.name;
   document.getElementById('loc-site-label').textContent = app.site.address || '';
   renderLocations();
+  renderSpecialToday();
   showScreen('screen-locations');
 }
 
@@ -707,11 +772,22 @@ async function postRecords(rows) {
   await sbFetch('pest_inspections', { method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates' }, body: JSON.stringify(rows) });
 }
 async function autoSync() {
-  if (_syncing || !app.online || !DB.pending.length || !DB.url || !DB.anonKey) return;
+  if (_syncing || !app.online || !DB.url || !DB.anonKey) return;
+  if (!DB.pending.length && !DB.specialPending.length) return;
   _syncing = true;
+  lastSyncError = '';
+  try {
+    if (DB.pending.length) await syncInspections();
+    if (DB.specialPending.length) await syncSpecials();
+  } finally {
+    _syncing = false;
+    updateSyncBanner();
+  }
+}
+
+async function syncInspections() {
   const batch = DB.pending;
   const done = new Set();
-  lastSyncError = '';
   try {
     try {
       await postRecords(batch);
@@ -738,10 +814,42 @@ async function autoSync() {
     console.error('Sync failed:', e);
     lastSyncError = e.message;
     toast('Sync failed: ' + e.message, 'error');
-  } finally {
-    _syncing = false;
-    updateSyncBanner();
   }
+}
+
+// Special visits: upload each photo first (PUT is idempotent, so a retry after a
+// dropped connection is harmless), then upsert the visit row.
+async function uploadPhoto(name) {
+  const blob = await PhotoStore.get(name);
+  if (!blob) return; // already uploaded on an earlier attempt
+  const res = await fetch(DB.url + '/photos/' + name, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'image/jpeg', 'apikey': DB.anonKey, 'Authorization': 'Bearer ' + DB.anonKey },
+    body: blob,
+  });
+  if (!res.ok) throw new Error('Photo upload: ' + (await res.text()).slice(0, 120));
+  await PhotoStore.del(name);
+}
+async function syncSpecials() {
+  const batch = DB.specialPending;
+  const done = new Set();
+  for (const v of batch) {
+    try {
+      for (const name of JSON.parse(v.photos || '[]')) await uploadPhoto(name);
+      await sbFetch('pt_special_visits', { method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates' }, body: JSON.stringify([{ ...v, synced: true }]) });
+      done.add(v.id);
+    } catch (e) {
+      lastSyncError = 'Special visit ' + (v.visit_type || '') + ': ' + e.message;
+      if (e instanceof TypeError) break; // network down — stop, try again later
+    }
+  }
+  if (done.size) {
+    DB.specials = DB.specials.map(r => done.has(r.id) ? { ...r, synced: true } : r);
+    DB.specialPending = DB.specialPending.filter(r => !done.has(r.id));
+    if (app.site) renderSpecialToday();
+  }
+  if (done.size === batch.length) toast(done.size + ' special visit' + (done.size > 1 ? 's' : '') + ' synced', 'success');
+  else toast('Sync problem: ' + (lastSyncError || 'unknown').slice(0, 120), 'error');
 }
 
 async function doSync() {
@@ -750,7 +858,7 @@ async function doSync() {
 }
 
 function updateSyncBanner() {
-  const n = DB.pending.length;
+  const n = DB.pending.length + DB.specialPending.length;
   const el = document.getElementById('sync-banner');
   if (el) {
     el.style.display = n > 0 ? 'flex' : 'none';
@@ -758,6 +866,244 @@ function updateSyncBanner() {
   }
   const d = document.getElementById('diag');
   if (d) d.textContent = 'Pending: ' + n + ' · Storage: ' + storageKB() + ' KB · ' + (app.online ? 'online' : 'offline');
+}
+
+// ── SPECIAL VISITS ───────────────────────────────────────────────────────────
+// Out-of-the-ordinary visits (call-outs, sightings, fumigation ...) for the selected site.
+// Saved locally first (like inspections), synced with autoSync(). Photos go to IndexedDB.
+const SPECIAL_TYPES = ['Call-out', 'Pest sighting', 'Follow-up', 'Fumigation', 'Spraying / fogging', 'Audit', 'Other'];
+const TARGET_PESTS  = ['Rodents', 'Cockroaches', 'Flies', 'Ants', 'Stored product insects', 'Birds', 'Other'];
+const CHEM_UNITS    = ['g', 'kg', 'ml', 'L', 'blocks', 'sachets', 'units'];
+const MAX_PHOTOS    = 12;
+let _sp = null;
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderSpecialToday() {
+  const el = document.getElementById('special-today');
+  if (!el || !app.site) return;
+  const day = todayKey();
+  const list = DB.specials.filter(r => r.site_id === app.site.id && r.tech_date === day);
+  el.innerHTML = list.map(r => `<div class="list-row" onclick="openSpecial('${r.id}')">
+      <div class="row-icon orange"><i class="ti ti-alert-octagon"></i></div>
+      <div class="row-meta">
+        <div class="row-name">${esc(r.visit_type)} · ${new Date(r.timestamp).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}</div>
+        <div class="row-sub">${esc(r.location_names || 'No areas listed')}</div>
+      </div>
+      <span class="type-pill ${r.synced ? 'bait' : 'fly'}">${r.synced ? 'Synced' : 'Pending'}</span>
+    </div>`).join('');
+}
+
+async function openSpecial(id) {
+  const existing = id ? DB.specials.find(r => r.id === id) : null;
+  _sp = {
+    id: existing ? existing.id : uid(),
+    isEdit: !!existing,
+    type: existing?.visit_type || '',
+    pests: new Set((existing?.target_pests || '').split(',').map(s => s.trim()).filter(Boolean)),
+    locIds: new Set(JSON.parse(existing?.location_ids || '[]')),
+    otherArea: existing?._other_area || '',
+    chems: JSON.parse(existing?.chemicals || '[]'),
+    photos: [],
+    removed: [],
+    findings: existing?.findings || '',
+    action: existing?.action_taken || '',
+    recs: existing?.recommendations || '',
+  };
+  if (!_sp.chems.length) _sp.chems.push({ product: '', batch: '', qty: '', unit: 'g' });
+  // Existing photos: show the local copy if it hasn't been uploaded yet.
+  for (const name of JSON.parse(existing?.photos || '[]')) {
+    let blob = null;
+    try { blob = await PhotoStore.get(name); } catch (e) { /* ignore */ }
+    _sp.photos.push({ name, blob, url: blob ? URL.createObjectURL(blob) : null });
+  }
+  document.getElementById('special-title').textContent = (existing ? 'Edit' : 'New') + ' special visit';
+  renderSpecialForm();
+  showScreen('screen-special');
+}
+
+// Copy typed values into _sp before any re-render so nothing typed is lost.
+function spCollect() {
+  if (!_sp) return;
+  const v = id => document.getElementById(id)?.value ?? '';
+  _sp.otherArea = v('sp-other').trim();
+  _sp.findings  = v('sp-findings').trim();
+  _sp.action    = v('sp-action').trim();
+  _sp.recs      = v('sp-recs').trim();
+  _sp.chems = _sp.chems.map((c, i) => ({
+    product: v('sp-chem-p-' + i).trim(), batch: v('sp-chem-b-' + i).trim(),
+    qty: v('sp-chem-q-' + i).trim(), unit: v('sp-chem-u-' + i) || c.unit,
+  }));
+}
+
+function renderSpecialForm() {
+  const s = _sp;
+  const locs = app.site.locations || [];
+  const chip = (label, active, onclick) =>
+    `<button class="chip${active ? ' active' : ''}" onclick="${onclick}">${esc(label)}</button>`;
+  const suggestions = BAIT_OPTS.filter(b => b !== 'None');
+  document.getElementById('special-body').innerHTML = `
+    <div class="card" style="background:var(--surface2);border-color:transparent">
+      <div style="font-size:15px;font-weight:600">${esc(app.site.name)}</div>
+      <div style="font-size:12px;color:var(--text3)">${esc(app.tech)} · ${new Date().toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+    </div>
+    <div class="card"><div class="card-label">Visit type <span class="req">*</span></div><div class="chip-group">
+      ${SPECIAL_TYPES.map((t, i) => chip(t, s.type === t, `spSetType(${i})`)).join('')}
+    </div></div>
+    <div class="card"><div class="card-label">Target pest</div><div class="chip-group">
+      ${TARGET_PESTS.map((t, i) => chip(t, s.pests.has(t), `spTogglePest(${i})`)).join('')}
+    </div></div>
+    <div class="card"><div class="card-label">Areas / locations treated</div><div class="chip-group">
+      ${locs.map((l, i) => chip(l.name, s.locIds.has(l.id), `spToggleLoc(${i})`)).join('') || '<span style="font-size:13px;color:var(--text3)">No locations set up for this site</span>'}
+    </div>
+      <input type="text" id="sp-other" placeholder="Other area (optional)" value="${esc(s.otherArea)}" style="margin-top:8px">
+    </div>
+    <div class="card"><div class="card-label">Chemicals used</div>
+      <datalist id="sp-chem-list">${suggestions.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      ${s.chems.map((c, i) => `<div class="chem-row">
+        ${s.chems.length > 1 ? `<button class="chem-del" onclick="spDelChem(${i})" aria-label="Remove"><i class="ti ti-x"></i></button>` : ''}
+        <input class="full" id="sp-chem-p-${i}" list="sp-chem-list" placeholder="Product" value="${esc(c.product)}" autocomplete="off" style="padding-right:30px">
+        <input id="sp-chem-b-${i}" placeholder="Batch no." value="${esc(c.batch)}" autocomplete="off">
+        <div style="display:flex;gap:6px">
+          <input id="sp-chem-q-${i}" type="number" inputmode="decimal" min="0" step="any" placeholder="Qty" value="${esc(c.qty)}">
+          <select id="sp-chem-u-${i}" style="width:90px">${CHEM_UNITS.map(u => `<option${u === c.unit ? ' selected' : ''}>${u}</option>`).join('')}</select>
+        </div>
+      </div>`).join('')}
+      <button class="btn btn-ghost btn-sm" onclick="spAddChem()"><i class="ti ti-plus"></i> Add chemical</button>
+    </div>
+    <div class="card"><div class="card-label">Photos (${s.photos.length}/${MAX_PHOTOS})</div>
+      <div class="photo-grid">
+        ${s.photos.map((p, i) => `<div class="photo-cell">
+          ${p.url ? `<img src="${p.url}" alt="">` : '<span><i class="ti ti-cloud-check" style="font-size:20px;display:block"></i>Uploaded</span>'}
+          <button onclick="spDelPhoto(${i})" aria-label="Remove photo"><i class="ti ti-x"></i></button></div>`).join('')}
+        ${s.photos.length < MAX_PHOTOS ? `<label class="photo-cell photo-add"><i class="ti ti-camera-plus"></i>Add photo
+          <input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="spAddPhotos(this)"></label>` : ''}
+      </div>
+    </div>
+    <div class="card"><div class="card-label">Findings <span class="req">*</span></div>
+      <textarea id="sp-findings" rows="3" placeholder="What was found / reported…">${esc(s.findings)}</textarea></div>
+    <div class="card"><div class="card-label">Action taken <span class="req">*</span></div>
+      <textarea id="sp-action" rows="3" placeholder="What was done…">${esc(s.action)}</textarea></div>
+    <div class="card"><div class="card-label">Recommendations</div>
+      <textarea id="sp-recs" rows="2" placeholder="Advice for the client / follow-up needed…">${esc(s.recs)}</textarea></div>
+    <button class="btn btn-primary" id="sp-save" onclick="saveSpecial()"><i class="ti ti-device-floppy"></i> Save special visit</button>
+    <div style="height:20px"></div>`;
+}
+
+function spSetType(i)    { spCollect(); _sp.type = SPECIAL_TYPES[i]; renderSpecialForm(); }
+function spTogglePest(i) { spCollect(); const t = TARGET_PESTS[i]; _sp.pests.has(t) ? _sp.pests.delete(t) : _sp.pests.add(t); renderSpecialForm(); }
+function spToggleLoc(i)  { spCollect(); const id = app.site.locations[i].id; _sp.locIds.has(id) ? _sp.locIds.delete(id) : _sp.locIds.add(id); renderSpecialForm(); }
+function spAddChem()     { spCollect(); _sp.chems.push({ product: '', batch: '', qty: '', unit: 'g' }); renderSpecialForm(); }
+function spDelChem(i)    { spCollect(); _sp.chems.splice(i, 1); renderSpecialForm(); }
+function spDelPhoto(i) {
+  spCollect();
+  const [p] = _sp.photos.splice(i, 1);
+  if (p.url) URL.revokeObjectURL(p.url);
+  if (p.name) _sp.removed.push(p.name);
+  renderSpecialForm();
+}
+
+// Phone photos are 3–8 MB; shrink to ~1600px JPEG (~200–400 KB) before storing.
+function compressImage(file, maxDim = 1600, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * sc);
+      c.height = Math.round(img.naturalHeight * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? resolve(b) : reject(new Error('Could not compress photo')), 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read photo')); };
+    img.src = url;
+  });
+}
+
+async function spAddPhotos(input) {
+  spCollect();
+  const files = Array.from(input.files || []).slice(0, MAX_PHOTOS - _sp.photos.length);
+  for (const f of files) {
+    try {
+      const blob = await compressImage(f);
+      _sp.photos.push({ name: null, blob, url: URL.createObjectURL(blob) });
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  renderSpecialForm();
+}
+
+async function saveSpecial() {
+  spCollect();
+  const s = _sp;
+  if (!s.type)     { toast('Please choose the visit type', 'error'); return; }
+  if (!s.findings) { toast('Please describe the findings', 'error'); return; }
+  if (!s.action)   { toast('Please describe the action taken', 'error'); return; }
+  const chems = s.chems.filter(c => c.product || c.batch || c.qty);
+  if (chems.some(c => !c.product)) { toast('Each chemical needs a product name', 'error'); return; }
+  if (chems.some(c => c.qty !== '' && !(Number(c.qty) >= 0))) { toast('Chemical quantity must be a number', 'error'); return; }
+
+  const btn = document.getElementById('sp-save');
+  btn.disabled = true;
+  try {
+    // Give new photos stable names and store them on the phone until they are uploaded.
+    let n = s.photos.reduce((m, p) => p.name ? Math.max(m, parseInt(p.name.split('_')[1], 10) || 0) : m, 0);
+    for (const p of s.photos) {
+      if (p.name) continue;
+      p.name = `${s.id}_${++n}.jpg`;
+      await PhotoStore.put(p.name, p.blob);
+    }
+    for (const name of s.removed) { try { await PhotoStore.del(name); } catch (e) { /* ignore */ } }
+
+    const locs = (app.site.locations || []).filter(l => s.locIds.has(l.id));
+    const existing = DB.specials.find(r => r.id === s.id);
+    const record = {
+      id: s.id,
+      site_id: app.site.id, site_name: app.site.name,
+      tech: existing?.tech || app.tech,
+      tech_date: existing?.tech_date || todayKey(),
+      timestamp: existing?.timestamp || new Date().toISOString(),
+      visit_type: s.type,
+      target_pests: Array.from(s.pests).join(', '),
+      location_ids: JSON.stringify(locs.map(l => l.id)),
+      location_names: [...locs.map(l => l.name), ...(s.otherArea ? [s.otherArea] : [])].join(', '),
+      chemicals: JSON.stringify(chems.map(c => ({ product: c.product, batch: c.batch, qty: c.qty === '' ? null : Number(c.qty), unit: c.unit }))),
+      photos: JSON.stringify(s.photos.map(p => p.name)),
+      findings: s.findings, action_taken: s.action, recommendations: s.recs,
+      synced: false,
+    };
+    const local = { ...record, _other_area: s.otherArea }; // _other_area: local only, for editing
+    DB.specialPending = [...DB.specialPending.filter(r => r.id !== s.id), record];
+    DB.specials = [...DB.specials.filter(r => r.id !== s.id), local];
+  } catch (e) {
+    console.error('Special save failed:', e);
+    btn.disabled = false;
+    alert('NOT SAVED — the phone storage is full or blocked (' + e.message + ').\n\nTry removing some photos, then save again.');
+    return;
+  }
+  s.photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
+  _sp = null;
+  toast('Special visit saved' + (app.online ? ' — syncing…' : ' offline'), 'success');
+  if (app.online) autoSync();
+  updateSyncBanner();
+  renderSpecialToday();
+  showScreen('screen-locations');
+}
+
+function leaveSpecial() {
+  spCollect();
+  const s = _sp;
+  const dirty = s && (s.type || s.findings || s.action || s.photos.some(p => !p.name) || s.chems.some(c => c.product));
+  const go = () => {
+    if (_sp) _sp.photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
+    _sp = null;
+    showScreen('screen-locations');
+  };
+  if (dirty && !s.isEdit) confirmAction('Discard special visit?', 'Nothing has been saved yet.', go);
+  else go();
 }
 
 // ── CONFIRM ───────────────────────────────────────────────────────────────────

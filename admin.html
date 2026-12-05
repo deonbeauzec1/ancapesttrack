@@ -202,6 +202,44 @@ textarea{resize:vertical;min-height:80px}
 .spinner{display:inline-block;width:18px;height:18px;border:2px solid var(--border2);border-top-color:var(--brand);border-radius:50%;animation:spin .6s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+
+/* VISIT REPORT */
+.rpt{background:#fff;color:#111827;border:1px solid var(--border);border-radius:var(--radius);padding:28px 32px;max-width:960px;font-size:13px;line-height:1.45}
+.rpt h1{font-size:20px;font-weight:700;letter-spacing:-0.02em;margin-bottom:2px}
+.rpt h2{font-size:14px;font-weight:700;margin:22px 0 8px;padding-bottom:5px;border-bottom:2px solid var(--brand);color:var(--brand);break-after:avoid}
+.rpt h3{font-size:13px;font-weight:700;margin:12px 0 6px}
+.rpt-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;border-bottom:1px solid #e5e7eb;padding-bottom:14px;margin-bottom:14px}
+.rpt-org{font-size:12px;color:#6b7280;font-weight:600;text-transform:uppercase;letter-spacing:0.06em}
+.rpt-meta{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 24px;font-size:13px}
+.rpt-meta div span{color:#6b7280;display:inline-block;min-width:110px}
+.rpt-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.rpt-tile{border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px}
+.rpt-tile b{display:block;font-size:20px;font-weight:700;letter-spacing:-0.02em}
+.rpt-tile span{font-size:11px;color:#6b7280;font-weight:600}
+.rpt-tile.bad b{color:#dc2626}
+.rpt table{width:100%;border-collapse:collapse;margin-bottom:6px}
+.rpt th{font-size:10px;padding:6px 8px;background:#f3f4f6;color:#4b5563;border-bottom:1px solid #e5e7eb}
+.rpt td{font-size:12px;padding:6px 8px;border-bottom:1px solid #f0f0f0;vertical-align:top}
+.rpt tr{break-inside:avoid}
+.rpt tr:hover td{background:none}
+.rpt .muted{color:#6b7280}
+.rpt .none{color:#6b7280;font-style:italic;font-size:12px}
+.rpt-sv{border:1px solid #fed7aa;background:#fffaf5;border-radius:8px;padding:12px 14px;margin-bottom:10px;break-inside:avoid}
+.rpt-sv-grid{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:12px}
+.rpt-sv-grid span{color:#6b7280}
+.rpt-photos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.rpt-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:#f3f4f6;cursor:zoom-in}
+.rpt-sign{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:36px;break-inside:avoid}
+.rpt-sign div{border-top:1px solid #111827;padding-top:6px;font-size:12px;color:#4b5563}
+.photo-zoom{max-width:90vw;max-height:85vh;border-radius:8px}
+#print-root{display:none}
+@media print{
+  body>*:not(#print-root){display:none!important}
+  #print-root{display:block}
+  #print-root .rpt{border:none;padding:0;max-width:none}
+  @page{size:A4;margin:12mm}
+}
+
 @media(max-width:900px){
   .stats-grid{grid-template-columns:1fr 1fr}
   .grid-2,.grid-3,.grid-6-4{grid-template-columns:1fr}
@@ -251,6 +289,8 @@ textarea{resize:vertical;min-height:80px}
       <div class="nav-item" onclick="nav('panel-technicians')"><i class="ti ti-users"></i>Technicians</div>
       <div class="sidebar-section">Data</div>
       <div class="nav-item" onclick="nav('panel-inspections')"><i class="ti ti-clipboard-list"></i>Inspections</div>
+      <div class="nav-item" onclick="nav('panel-special')"><i class="ti ti-alert-octagon"></i>Special visits</div>
+      <div class="nav-item" onclick="nav('panel-reports')"><i class="ti ti-report"></i>Visit reports</div>
       <div class="nav-item" onclick="nav('panel-export')"><i class="ti ti-file-export"></i>Export</div>
       <div class="sidebar-section">System</div>
       <div class="nav-item" onclick="nav('panel-settings')"><i class="ti ti-settings"></i>Settings</div>
@@ -412,6 +452,55 @@ textarea{resize:vertical;min-height:80px}
         <div id="inspect-pagination" style="display:flex;gap:8px;margin-top:12px;align-items:center;font-size:13px;color:var(--text3)"></div>
       </div>
 
+      <!-- ══════════ SPECIAL VISITS ══════════ -->
+      <div class="panel" id="panel-special">
+        <div class="page-header">
+          <div><div class="page-title">Special visits</div>
+          <div class="page-sub">Call-outs, sightings, treatments and other out-of-the-ordinary visits logged from the field app.</div></div>
+        </div>
+        <div class="filter-bar">
+          <div class="filter-group"><label>From</label><input type="date" id="sv-from"></div>
+          <div class="filter-group"><label>To</label><input type="date" id="sv-to"></div>
+          <div class="filter-group"><label>Site</label><select id="sv-site"><option value="">All sites</option></select></div>
+          <div class="filter-group"><label>Type</label><select id="sv-type"><option value="">All types</option>
+            <option>Call-out</option><option>Pest sighting</option><option>Follow-up</option><option>Fumigation</option><option>Spraying / fogging</option><option>Audit</option><option>Other</option></select></div>
+          <div class="filter-divider"></div>
+          <button class="btn btn-primary btn-sm" onclick="loadSpecials()"><i class="ti ti-search"></i> Show</button>
+        </div>
+        <div class="table-wrap">
+          <table><thead><tr><th>Date</th><th>Time</th><th>Tech</th><th>Site</th><th>Type</th><th>Target pest</th><th>Areas</th><th>Chemicals</th><th>Photos</th><th>Findings</th><th></th></tr></thead>
+          <tbody id="sv-tbody"><tr><td colspan="11" style="color:var(--text3);text-align:center;padding:20px">Choose dates and press Show.</td></tr></tbody></table>
+        </div>
+      </div>
+
+      <!-- ══════════ VISIT REPORTS ══════════ -->
+      <div class="panel" id="panel-reports">
+        <div id="rv-list-view">
+          <div class="page-header">
+            <div><div class="page-title">Visit reports</div>
+            <div class="page-sub">One report per site per day: every unit inspection plus any special visits, ready to print or save as PDF.</div></div>
+          </div>
+          <div class="filter-bar">
+            <div class="filter-group"><label>From</label><input type="date" id="rv-from"></div>
+            <div class="filter-group"><label>To</label><input type="date" id="rv-to"></div>
+            <div class="filter-group"><label>Site</label><select id="rv-site"><option value="">All sites</option></select></div>
+            <div class="filter-divider"></div>
+            <button class="btn btn-primary btn-sm" onclick="findVisits()"><i class="ti ti-search"></i> Find visits</button>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>Date</th><th>Site</th><th>Technicians</th><th>Units done</th><th>Coverage</th><th>Issues</th><th>Special visits</th><th></th></tr></thead>
+            <tbody id="rv-tbody"><tr><td colspan="8" style="color:var(--text3);text-align:center;padding:20px">Choose dates and press Find visits.</td></tr></tbody></table>
+          </div>
+        </div>
+        <div id="rv-report-view" style="display:none">
+          <div style="display:flex;gap:8px;margin-bottom:14px">
+            <button class="btn btn-ghost btn-sm" onclick="closeVisitReport()"><i class="ti ti-arrow-left"></i> Back</button>
+            <button class="btn btn-primary btn-sm" onclick="printVisitReport()"><i class="ti ti-printer"></i> Print / save PDF</button>
+          </div>
+          <div id="rv-report"></div>
+        </div>
+      </div>
+
       <!-- ══════════ EXPORT ══════════ -->
       <div class="panel" id="panel-export">
         <div class="page-header"><div><div class="page-title">Export data</div>
@@ -452,6 +541,12 @@ textarea{resize:vertical;min-height:80px}
             <div class="field"><label>Anon/public key</label><input type="text" id="cfg-anon-display" placeholder="eyJhbGci…" oninput="updateSnippet()"></div>
             <div style="background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:'DM Mono',monospace;font-size:12px;color:var(--text2);margin-top:10px;line-height:1.8;white-space:pre-wrap;word-break:break-all" id="code-snippet">Enter your anon key above.</div>
             <button class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="copySnippet()"><i class="ti ti-copy"></i> Copy</button>
+          </div>
+          <div class="card">
+            <div class="card-title"><i class="ti ti-file-text"></i> Visit reports</div>
+            <div class="field mb-16"><label>Report heading (company name)</label>
+              <input type="text" id="cfg-report-heading" placeholder="e.g. your company name" oninput="localStorage.setItem('pt_report_heading', this.value)"></div>
+            <p style="font-size:12px;color:var(--text3)">Shown at the top of every printed visit report. Saved in this browser.</p>
           </div>
           <div class="card">
             <div class="card-title"><i class="ti ti-lock"></i> Admin password</div>
@@ -529,6 +624,8 @@ textarea{resize:vertical;min-height:80px}
 </div>
 
 <div id="toast"></div>
+<div class="modal-bg" id="modal-photo" onclick="closeModal('modal-photo')"><img class="photo-zoom" id="photo-zoom-img" alt=""></div>
+<div id="print-root"></div>
 
 <script>
 // ── SESSION ────────────────────────────────────────────────────────
@@ -615,6 +712,8 @@ function nav(panelId) {
     n.classList.toggle('active', n.getAttribute('onclick') === `nav('${panelId}')`));
   if (panelId === 'panel-inspections') loadInspections();
   if (panelId === 'panel-dashboard')   loadDashboard();
+  if (panelId === 'panel-special' && !_svLoaded) loadSpecials();
+  if (panelId === 'panel-reports' && !_rvLoaded) findVisits();
 }
 
 function updateAdminConn(online) {
@@ -659,6 +758,7 @@ async function loadAll() {
   await Promise.all([loadSites(), loadTechs()]);
   loadDashboard();
   populateFilterDropdowns();
+  initVisitPanels();
 }
 
 // ── DASHBOARD ──────────────────────────────────────────────────────
@@ -1304,6 +1404,316 @@ function dl(name, content, mime) {
   a.download = name; a.click();
 }
 
+// ── SPECIAL VISITS + VISIT REPORTS ─────────────────────────────────
+// A "visit" for reporting = one site on one day (all technicians, all unit inspections,
+// plus any special visits logged at that site that day).
+const RPT_ISSUES = ['Station Damaged – SD','Station missing – SM','Rodent activity Rebaited- RR','Mouldy Rebaited – MR','Bait dusty replaced – DU','Bait station blocked – BKD','Station Replaced –SR'];
+const RPT_DANGER = ['Station Damaged – SD','Station missing – SM','Bait station blocked – BKD'];
+let _svLoaded = false, _rvLoaded = false, _rvVisits = [], _svRows = [];
+const _photoCache = new Map();
+
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+function isoDaysAgo(n) { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0,10); }
+function fmtDay(d) { return d ? new Date(d + 'T00:00:00').toLocaleDateString('en-ZA', { weekday:'short', day:'numeric', month:'short', year:'numeric' }) : '—'; }
+function fmtTime(ts) { return ts ? new Date(ts).toLocaleTimeString('en-ZA', { hour:'2-digit', minute:'2-digit' }) : '—'; }
+function parseJSON(v, fallback) { try { return v ? JSON.parse(v) : fallback; } catch { return fallback; } }
+function siteKey(r) { return r.site_id || ('name:' + (r.site_name || '')); }
+function fmtQty(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); }
+function chemSummary(v) {
+  return parseJSON(v.chemicals, []).map(c => esc(c.product) + (c.qty != null ? ` (${fmtQty(c.qty)} ${esc(c.unit||'')})` : '')).join('<br>') || '—';
+}
+
+// Admin page is HTTPS (Netlify) and the server is plain HTTP, so <img src="http://..."> is
+// blocked or auto-upgraded by Chrome. Fetch through the same path as the API calls instead.
+async function photoURL(name) {
+  if (_photoCache.has(name)) return _photoCache.get(name);
+  const p = fetch(S.url + '/photos/' + encodeURIComponent(name), { headers: { 'apikey': S.key, 'Authorization': `Bearer ${S.key}` } })
+    .then(r => { if (!r.ok) throw new Error('missing'); return r.blob(); })
+    .then(b => URL.createObjectURL(b));
+  _photoCache.set(name, p);
+  p.catch(() => _photoCache.delete(name));
+  return p;
+}
+function hydratePhotos(root) {
+  const imgs = Array.from(root.querySelectorAll('img[data-photo]'));
+  return Promise.all(imgs.map(async img => {
+    try { img.src = await photoURL(img.dataset.photo); img.onclick = () => zoomPhoto(img.src); }
+    catch { img.alt = 'Photo not on server yet'; img.style.minHeight = '60px'; }
+  }));
+}
+function zoomPhoto(src) { document.getElementById('photo-zoom-img').src = src; openModal('modal-photo'); }
+
+function initVisitPanels() {
+  for (const id of ['sv-site', 'rv-site']) {
+    const sel = document.getElementById(id);
+    sel.length = 1;
+    _sites.forEach(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = s.name; sel.appendChild(o); });
+  }
+  const today = new Date().toISOString().slice(0,10);
+  for (const p of ['sv', 'rv']) {
+    document.getElementById(p + '-from').value = isoDaysAgo(6);
+    document.getElementById(p + '-to').value = today;
+  }
+  document.getElementById('cfg-report-heading').value = localStorage.getItem('pt_report_heading') || '';
+}
+
+// ── Special visits panel ───────────────────────────────────────────
+async function loadSpecials() {
+  _svLoaded = true;
+  const from = document.getElementById('sv-from').value, to = document.getElementById('sv-to').value;
+  const site = document.getElementById('sv-site').value, type = document.getElementById('sv-type').value;
+  let q = 'pt_special_visits?select=*&order=timestamp.desc';
+  if (from) q += `&tech_date=gte.${from}`;
+  if (to)   q += `&tech_date=lte.${to}`;
+  if (site) q += `&site_id=eq.${site}`;
+  if (type) q += `&visit_type=eq.${encodeURIComponent(type)}`;
+  const tb = document.getElementById('sv-tbody');
+  tb.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:20px"><span class="spinner"></span></td></tr>';
+  try {
+    _svRows = await sbAll(q);
+    tb.innerHTML = _svRows.map((v, i) => `<tr>
+      <td class="mono">${esc(v.tech_date)}</td>
+      <td class="mono" style="color:var(--text3)">${fmtTime(v.timestamp)}</td>
+      <td style="font-weight:500">${esc(v.tech)}</td>
+      <td>${esc(v.site_name)}</td>
+      <td><span class="tag warn">${esc(v.visit_type)}</span></td>
+      <td>${esc(v.target_pests) || '—'}</td>
+      <td style="max-width:180px">${esc(v.location_names) || '—'}</td>
+      <td style="font-size:12px">${chemSummary(v)}</td>
+      <td>${parseJSON(v.photos, []).length || '—'}</td>
+      <td style="max-width:220px;color:var(--text2)">${esc(v.findings)}</td>
+      <td><button class="btn btn-ghost btn-sm" onclick="openVisitReport(siteKey(_svRows[${i}]), _svRows[${i}].tech_date)"><i class="ti ti-report"></i> Report</button></td>
+    </tr>`).join('') || '<tr><td colspan="11" style="color:var(--text3);text-align:center;padding:24px">No special visits in this period.</td></tr>';
+  } catch (e) {
+    tb.innerHTML = '<tr><td colspan="11" style="color:var(--danger);text-align:center;padding:24px">Could not load special visits. Has add_special_visits.sql been run on the server?<br><span class="mono">' + esc(e.message).slice(0,200) + '</span></td></tr>';
+  }
+}
+
+// ── Visit list ─────────────────────────────────────────────────────
+function siteUnits(key) {
+  const site = _sites.find(s => s.id === key) || _sites.find(s => 'name:' + s.name === key);
+  if (!site) return { site: null, units: [] };
+  const units = [];
+  (site.locations || []).forEach(l => (l.units || []).forEach(u => units.push({ ...u, location_name: l.name })));
+  return { site, units };
+}
+function latestPerUnit(rows) {
+  const m = new Map();
+  rows.forEach(r => { const p = m.get(r.unit_id); if (!p || (r.timestamp || '') > (p.timestamp || '')) m.set(r.unit_id, r); });
+  return m;
+}
+
+async function findVisits() {
+  _rvLoaded = true;
+  const from = document.getElementById('rv-from').value, to = document.getElementById('rv-to').value;
+  const site = document.getElementById('rv-site').value;
+  if (!from || !to) { toast('Choose a date range', 'error'); return; }
+  const tb = document.getElementById('rv-tbody');
+  tb.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:20px"><span class="spinner"></span></td></tr>';
+  const range = `tech_date=gte.${from}&tech_date=lte.${to}` + (site ? `&site_id=eq.${site}` : '');
+  try {
+    const [insp, specials] = await Promise.all([
+      sbAll(`pest_inspections?${range}&select=id,unit_id,site_id,site_name,tech,tech_date,timestamp,condition,inspected&order=tech_date.desc`),
+      sbAll(`pt_special_visits?${range}&select=id,site_id,site_name,tech,tech_date&order=tech_date.desc`).catch(() => []),
+    ]);
+    const groups = new Map();
+    const get = r => {
+      const k = siteKey(r) + '|' + r.tech_date;
+      if (!groups.has(k)) groups.set(k, { key: siteKey(r), date: r.tech_date, site_name: r.site_name, techs: new Set(), insp: [], sv: 0 });
+      return groups.get(k);
+    };
+    insp.forEach(r => { const g = get(r); g.insp.push(r); if (r.tech) g.techs.add(r.tech); });
+    specials.forEach(r => { const g = get(r); g.sv++; if (r.tech) g.techs.add(r.tech); });
+    _rvVisits = Array.from(groups.values()).sort((a, b) => b.date.localeCompare(a.date) || a.site_name.localeCompare(b.site_name));
+    tb.innerHTML = _rvVisits.map((g, i) => {
+      const total = siteUnits(g.key).units.length;
+      const latest = latestPerUnit(g.insp);
+      const done = latest.size;
+      const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+      const issues = Array.from(latest.values()).filter(r => RPT_ISSUES.includes(r.condition) || (r.inspected && r.inspected !== 'Yes')).length;
+      return `<tr>
+        <td class="mono">${esc(g.date)}</td>
+        <td style="font-weight:500">${esc(g.site_name)}</td>
+        <td>${esc(Array.from(g.techs).join(', '))}</td>
+        <td>${done}${total ? ' / ' + total : ''}</td>
+        <td style="min-width:110px">${total ? `${pct}%<div class="prog-bar"><div class="prog-fill ${pct >= 100 ? 'green' : pct >= 80 ? 'blue' : 'warn'}" style="width:${pct}%"></div></div>` : '—'}</td>
+        <td>${issues ? `<span class="tag danger">${issues}</span>` : '<span class="tag ok">0</span>'}</td>
+        <td>${g.sv ? `<span class="tag warn">${g.sv}</span>` : '—'}</td>
+        <td><button class="btn btn-primary btn-sm" onclick="openVisitReport(_rvVisits[${i}].key, _rvVisits[${i}].date)"><i class="ti ti-report"></i> View report</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="8" style="color:var(--text3);text-align:center;padding:24px">No visits in this period.</td></tr>';
+  } catch (e) {
+    tb.innerHTML = '<tr><td colspan="8" style="color:var(--danger);text-align:center;padding:24px">' + esc(e.message).slice(0,200) + '</td></tr>';
+  }
+}
+
+// ── Per-visit report ───────────────────────────────────────────────
+let _rptPhotos = Promise.resolve();
+async function openVisitReport(key, date) {
+  nav('panel-reports');
+  document.getElementById('rv-list-view').style.display = 'none';
+  document.getElementById('rv-report-view').style.display = 'block';
+  const out = document.getElementById('rv-report');
+  out.innerHTML = '<div class="card" style="text-align:center;padding:40px"><span class="spinner"></span></div>';
+  const isName = key.startsWith('name:');
+  const siteFilter = isName ? `site_name=eq.${encodeURIComponent(key.slice(5))}` : `site_id=eq.${key}`;
+  try {
+    const [insp, specials] = await Promise.all([
+      sbAll(`pest_inspections?${siteFilter}&tech_date=eq.${date}&select=*&order=timestamp.asc`),
+      sbAll(`pt_special_visits?${siteFilter}&tech_date=eq.${date}&select=*&order=timestamp.asc`).catch(() => []),
+    ]);
+    out.innerHTML = buildReport(key, date, insp, specials);
+    _rptPhotos = hydratePhotos(out);
+  } catch (e) {
+    out.innerHTML = '<div class="card" style="color:var(--danger)">Could not build report: ' + esc(e.message) + '</div>';
+  }
+}
+function closeVisitReport() {
+  document.getElementById('rv-report-view').style.display = 'none';
+  document.getElementById('rv-list-view').style.display = 'block';
+  if (!_rvLoaded) findVisits();
+}
+async function printVisitReport() {
+  await _rptPhotos;
+  const root = document.getElementById('print-root');
+  root.innerHTML = document.getElementById('rv-report').innerHTML;
+  const title = document.title;
+  const h = root.querySelector('[data-file-title]');
+  if (h) document.title = h.dataset.fileTitle; // becomes the default PDF file name
+  setTimeout(() => { window.print(); document.title = title; root.innerHTML = ''; }, 50);
+}
+
+function buildReport(key, date, insp, specials) {
+  const { site, units } = siteUnits(key);
+  const siteName = site?.name || insp[0]?.site_name || specials[0]?.site_name || 'Unknown site';
+  const heading = localStorage.getItem('pt_report_heading') || '';
+  const latest = latestPerUnit(insp);
+  const techs = Array.from(new Set([...insp, ...specials].map(r => r.tech).filter(Boolean)));
+  const times = [...insp, ...specials].map(r => r.timestamp).filter(Boolean).sort();
+  const latestRows = Array.from(latest.values());
+
+  const total = units.length;
+  const done = latest.size;
+  const coverage = total ? Math.min(100, Math.round(done / total * 100)) : null;
+  const notAccess = latestRows.filter(r => r.inspected && r.inspected !== 'Yes');
+  const issueRows = latestRows.filter(r => RPT_ISSUES.includes(r.condition) || (r.inspected && r.inspected !== 'Yes') || r.barcode_match === false);
+  const mismatches = latestRows.filter(r => r.barcode_match === false).length;
+  const flyRows = latestRows.filter(r => r.unit_type === 'fly');
+  const catches = flyRows.reduce((a, r) => a + (r.catch_count || 0), 0);
+  const missed = units.filter(u => !latest.has(u.id));
+
+  // Bait used on routine inspections
+  const bait = new Map();
+  latestRows.filter(r => r.bait_applied && r.bait_applied !== 'None').forEach(r => {
+    const b = bait.get(r.bait_applied) || { n: 0, batches: new Set() };
+    b.n++; if (r.batch_number) b.batches.add(r.batch_number);
+    bait.set(r.bait_applied, b);
+  });
+  // Chemicals from special visits
+  const chem = new Map();
+  specials.forEach(v => parseJSON(v.chemicals, []).forEach(c => {
+    const k = (c.product || '?') + '|' + (c.unit || '');
+    const e = chem.get(k) || { product: c.product, unit: c.unit, qty: 0, hasQty: false, batches: new Set() };
+    if (c.qty != null) { e.qty += Number(c.qty) || 0; e.hasQty = true; }
+    if (c.batch) e.batches.add(c.batch);
+    chem.set(k, e);
+  }));
+
+  const condTag = r => {
+    const c = r.condition || '—';
+    const col = c === 'Inspected and Checked – OK' ? '#059669' : RPT_DANGER.includes(c) ? '#dc2626' : '#d97706';
+    return `<span style="color:${col};font-weight:600">${esc(c)}</span>`;
+  };
+  const tile = (val, label, bad) => `<div class="rpt-tile${bad ? ' bad' : ''}"><b>${val}</b><span>${label}</span></div>`;
+
+  // Group full log by location
+  const byLoc = new Map();
+  insp.forEach(r => { const k = r.location_name || '—'; if (!byLoc.has(k)) byLoc.set(k, []); byLoc.get(k).push(r); });
+
+  const fileTitle = `Visit report ${siteName} ${date}`.replace(/[^\w\- ]+/g, '');
+  return `<div class="rpt">
+    <div class="rpt-head" data-file-title="${esc(fileTitle)}">
+      <div>
+        ${heading ? `<div class="rpt-org">${esc(heading)}</div>` : ''}
+        <h1>Pest control visit report</h1>
+        <div class="muted">${esc(siteName)}${site?.address ? ' · ' + esc(site.address) : ''}</div>
+      </div>
+      <div style="text-align:right" class="muted">Generated<br>${new Date().toLocaleString('en-ZA', { dateStyle:'medium', timeStyle:'short' })}</div>
+    </div>
+    <div class="rpt-meta">
+      <div><span>Visit date</span>${fmtDay(date)}</div>
+      <div><span>Technician(s)</span>${esc(techs.join(', ') || '—')}</div>
+      <div><span>First record</span>${times.length ? fmtTime(times[0]) : '—'}</div>
+      <div><span>Last record</span>${times.length ? fmtTime(times[times.length - 1]) : '—'}</div>
+    </div>
+    <div class="rpt-tiles">
+      ${tile(total ? `${done}/${total}` : done, 'Units inspected')}
+      ${tile(coverage == null ? '—' : coverage + '%', 'Coverage', coverage != null && coverage < 100)}
+      ${tile(issueRows.length, 'Issues to action', issueRows.length > 0)}
+      ${tile(specials.length, 'Special visits')}
+      ${tile(missed.length, 'Units not checked', missed.length > 0)}
+      ${tile(notAccess.length, 'Inaccessible / missing', notAccess.length > 0)}
+      ${tile(mismatches, 'Barcode mismatches', mismatches > 0)}
+      ${tile(flyRows.length ? catches : '—', 'Fly unit catches')}
+    </div>
+
+    <h2>Issues requiring attention</h2>
+    ${issueRows.length ? `<table><thead><tr><th>Location</th><th>Unit</th><th>Inspected</th><th>Condition</th><th>Barcode</th><th>Notes</th></tr></thead><tbody>
+      ${issueRows.map(r => `<tr><td>${esc(r.location_name)}</td><td><b>${esc(r.unit_label)}</b></td><td>${esc(r.inspected)}</td><td>${condTag(r)}</td>
+        <td>${r.barcode_match === false ? `<span style="color:#dc2626">Mismatch: ${esc(r.scanned_barcode)}</span>` : 'OK'}</td><td>${esc(r.notes)}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="none">No issues recorded.</p>'}
+
+    ${specials.length ? `<h2>Special visits (${specials.length})</h2>` + specials.map(v => {
+      const chems = parseJSON(v.chemicals, []);
+      const photos = parseJSON(v.photos, []);
+      return `<div class="rpt-sv">
+        <h3 style="margin-top:0">${esc(v.visit_type)} · ${fmtTime(v.timestamp)} · ${esc(v.tech)}</h3>
+        <div class="rpt-sv-grid">
+          <span>Target pest</span><div>${esc(v.target_pests) || '—'}</div>
+          <span>Areas treated</span><div>${esc(v.location_names) || '—'}</div>
+          <span>Findings</span><div style="white-space:pre-wrap">${esc(v.findings) || '—'}</div>
+          <span>Action taken</span><div style="white-space:pre-wrap">${esc(v.action_taken) || '—'}</div>
+          <span>Recommendations</span><div style="white-space:pre-wrap">${esc(v.recommendations) || '—'}</div>
+        </div>
+        ${chems.length ? `<table style="margin-top:8px"><thead><tr><th>Chemical</th><th>Batch</th><th>Quantity</th></tr></thead><tbody>
+          ${chems.map(c => `<tr><td>${esc(c.product)}</td><td class="mono">${esc(c.batch) || '—'}</td><td>${c.qty != null ? fmtQty(c.qty) + ' ' + esc(c.unit) : '—'}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${photos.length ? `<div class="rpt-photos">${photos.map(n => `<img data-photo="${esc(n)}" alt="">`).join('')}</div>` : ''}
+      </div>`;
+    }).join('') : ''}
+
+    <h2>Chemicals and bait used</h2>
+    ${bait.size || chem.size ? `<table><thead><tr><th>Product</th><th>Used on</th><th>Batch number(s)</th></tr></thead><tbody>
+      ${Array.from(bait.entries()).map(([p, b]) => `<tr><td>${esc(p)}</td><td>${b.n} bait station${b.n > 1 ? 's' : ''}</td><td class="mono">${esc(Array.from(b.batches).join(', ')) || '—'}</td></tr>`).join('')}
+      ${Array.from(chem.values()).map(c => `<tr><td>${esc(c.product)}</td><td>${c.hasQty ? fmtQty(c.qty) + ' ' + esc(c.unit) : 'Special visit'}</td><td class="mono">${esc(Array.from(c.batches).join(', ')) || '—'}</td></tr>`).join('')}
+    </tbody></table>` : '<p class="none">No bait or chemicals recorded.</p>'}
+
+    ${flyRows.length ? `<h2>Fly units</h2><table><thead><tr><th>Location</th><th>Unit</th><th>Catch count</th><th>Condition</th></tr></thead><tbody>
+      ${flyRows.sort((a, b) => (b.catch_count || 0) - (a.catch_count || 0)).map(r => `<tr><td>${esc(r.location_name)}</td><td>${esc(r.unit_label)}</td><td><b>${r.catch_count ?? '—'}</b></td><td>${condTag(r)}</td></tr>`).join('')}
+    </tbody></table>` : ''}
+
+    <h2>Units not checked</h2>
+    ${missed.length ? `<table><thead><tr><th>Location</th><th>Unit</th><th>Type</th><th>Barcode</th></tr></thead><tbody>
+      ${missed.map(u => `<tr><td>${esc(u.location_name)}</td><td>${esc(u.label)}</td><td>${u.unit_type === 'bait' ? 'Bait box' : 'Fly unit'}</td><td class="mono">${esc(u.barcode)}</td></tr>`).join('')}
+    </tbody></table>` : `<p class="none">${total ? 'All units at this site were checked.' : 'Site layout not available.'}</p>`}
+
+    <h2>Full inspection log</h2>
+    ${insp.length ? Array.from(byLoc.entries()).map(([loc, rows]) => `<h3>${esc(loc)}</h3>
+      <table><thead><tr><th>Unit</th><th>Time</th><th>Tech</th><th>Inspected</th><th>Condition</th><th>Bait / catch</th><th>Batch</th><th>Notes</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.unit_label)}</b>${r.barcode_match === false ? ' <span style="color:#dc2626">(barcode mismatch)</span>' : ''}</td>
+        <td class="mono">${fmtTime(r.timestamp)}</td><td>${esc(r.tech)}</td><td>${esc(r.inspected)}</td><td>${condTag(r)}</td>
+        <td>${r.unit_type === 'fly' ? 'Catch: ' + (r.catch_count ?? '—') : esc(r.bait_applied) || '—'}</td>
+        <td class="mono">${esc(r.batch_number) || '—'}</td><td>${esc(r.notes)}</td></tr>`).join('')}
+      </tbody></table>`).join('') : '<p class="none">No unit inspections recorded on this day.</p>'}
+
+    <div class="rpt-sign">
+      <div>Technician signature &amp; date</div>
+      <div>Client representative signature &amp; date</div>
+    </div>
+  </div>`;
+}
+
 // ── SETTINGS ───────────────────────────────────────────────────────
 function updateSnippet() {
   const anon = document.getElementById('cfg-anon-display').value.trim();
@@ -1325,6 +1735,6 @@ async function changePassword() {
   toast('Password updated', 'success');
 }
 </script>
-<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-10-10-mssql-b</div>
+<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-12-05-visits</div>
 </body>
 </html>
