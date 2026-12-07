@@ -203,6 +203,36 @@ textarea{resize:vertical;min-height:80px}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 
+/* SITE MAPS */
+.map-layout{display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:start}
+.amap-wrap{overflow:auto;height:calc(100vh - 230px);min-height:420px;background:#e5e7eb;border-radius:var(--radius);border:1px solid var(--border);position:relative}
+.amap-inner{position:relative;width:100%}
+.amap-inner img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
+.amap-inner.placing{cursor:crosshair}
+.apin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2;user-select:none}
+.apin b{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700}
+.apin.fly b{border-radius:5px}
+.apin span{font-size:10px;font-weight:600;background:rgba(255,255,255,0.92);padding:0 4px;border-radius:3px;margin-top:1px;white-space:nowrap;color:#111827}
+.apin.none b{background:#9ca3af}.apin.ok b{background:#059669}.apin.warn b{background:#d97706}.apin.bad b{background:#dc2626}.apin.place b{background:var(--brand)}
+.apin.sel b{outline:3px solid #f59e0b}
+.apin.dragging{cursor:grabbing;z-index:5}
+.map-side{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);max-height:calc(100vh - 230px);overflow:auto}
+.map-side-hd{padding:12px 14px;border-bottom:1px solid var(--border);font-size:13px;font-weight:600;position:sticky;top:0;background:var(--surface);z-index:1}
+.ms-loc{padding:8px 14px 2px;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:0.05em}
+.ms-unit{display:flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;font-size:13px;border-left:3px solid transparent}
+.ms-unit:hover{background:var(--surface2)}
+.ms-unit.active{background:var(--brand-pale);border-left-color:var(--brand)}
+.ms-unit .st{margin-left:auto;font-size:11px;color:var(--text3)}
+.map-legend{display:flex;gap:12px;font-size:12px;color:var(--text2);align-items:center;flex-wrap:wrap}
+.map-legend i{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:-1px}
+.seg{display:inline-flex;border:1px solid var(--border2);border-radius:8px;overflow:hidden}
+.seg button{border:none;background:var(--surface2);padding:7px 14px;font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;font-family:'DM Sans',sans-serif}
+.seg button.on{background:var(--brand);color:#fff}
+.rpt-map{position:relative;width:100%;margin-top:6px;break-inside:avoid;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden}
+.rpt-map img{width:100%;display:block}
+.rpt-map .apin b{width:14px;height:14px;border-width:1.5px;font-size:0}
+.rpt-map .apin span{font-size:8px}
+
 /* VISIT REPORT */
 .rpt{background:#fff;color:#111827;border:1px solid var(--border);border-radius:var(--radius);padding:28px 32px;max-width:960px;font-size:13px;line-height:1.45}
 .rpt h1{font-size:20px;font-weight:700;letter-spacing:-0.02em;margin-bottom:2px}
@@ -286,6 +316,7 @@ textarea{resize:vertical;min-height:80px}
       <div class="nav-item active" onclick="nav('panel-dashboard')"><i class="ti ti-layout-dashboard"></i>Dashboard</div>
       <div class="sidebar-section">Management</div>
       <div class="nav-item" onclick="nav('panel-sites')"><i class="ti ti-building-skyscraper"></i>Sites &amp; Units</div>
+      <div class="nav-item" onclick="nav('panel-maps')"><i class="ti ti-map-2"></i>Site maps</div>
       <div class="nav-item" onclick="nav('panel-technicians')"><i class="ti ti-users"></i>Technicians</div>
       <div class="sidebar-section">Data</div>
       <div class="nav-item" onclick="nav('panel-inspections')"><i class="ti ti-clipboard-list"></i>Inspections</div>
@@ -452,6 +483,44 @@ textarea{resize:vertical;min-height:80px}
         <div id="inspect-pagination" style="display:flex;gap:8px;margin-top:12px;align-items:center;font-size:13px;color:var(--text3)"></div>
       </div>
 
+      <!-- ══════════ SITE MAPS ══════════ -->
+      <div class="panel" id="panel-maps">
+        <div class="page-header" style="margin-bottom:12px">
+          <div><div class="page-title">Site maps</div>
+          <div class="page-sub">Draw each site's plan, link areas to locations and place stations. Changes save automatically and reach phones on their next sync.</div></div>
+        </div>
+        <div class="filter-bar" style="margin-bottom:12px">
+          <div class="filter-group"><label>Site</label><select id="map-site" onchange="loadMapSite(this.value)"></select></div>
+          <div class="filter-group"><label>Mode</label>
+            <div class="seg"><button id="mm-edit" class="on" onclick="setMapMode('edit')">Edit plan</button><button id="mm-act" onclick="setMapMode('activity')">Activity</button></div></div>
+          <div class="filter-group" id="map-tools"><label>Tool</label>
+            <div class="seg" id="tool-seg">
+              <button data-tool="select" class="on" onclick="setTool('select')" title="Select / move (V)"><i class="ti ti-pointer"></i></button>
+              <button data-tool="areas" onclick="setTool('areas')" title="Area = location (A)"><i class="ti ti-square"></i> Area</button>
+              <button data-tool="walls" onclick="setTool('walls')" title="Wall (W)"><i class="ti ti-line"></i> Wall</button>
+              <button data-tool="doors" onclick="setTool('doors')" title="Door (D)"><i class="ti ti-door"></i> Door</button>
+              <button data-tool="labels" onclick="setTool('labels')" title="Text (T)"><i class="ti ti-typography"></i> Text</button>
+              <button data-tool="station" onclick="setTool('station')" title="Add station (S)"><i class="ti ti-map-pin-plus"></i> Station</button>
+            </div></div>
+          <div class="filter-group" id="map-dates" style="display:none;flex-direction:row;gap:8px">
+            <div class="filter-group"><label>From</label><input type="date" id="map-from" onchange="loadMapActivity()"></div>
+            <div class="filter-group"><label>To</label><input type="date" id="map-to" onchange="loadMapActivity()"></div>
+          </div>
+          <div class="filter-divider"></div>
+          <button class="btn btn-ghost btn-sm" id="btn-undo" onclick="amapUndo()" title="Undo (Ctrl+Z)"><i class="ti ti-arrow-back-up"></i></button>
+          <button class="btn btn-ghost btn-sm" onclick="amapZoom(1.4)" title="Zoom in"><i class="ti ti-zoom-in"></i></button>
+          <button class="btn btn-ghost btn-sm" onclick="amapZoom(1/1.4)" title="Zoom out"><i class="ti ti-zoom-out"></i></button>
+          <span id="map-status" style="font-size:12px;color:var(--text3);margin-left:auto"></span>
+        </div>
+        <div class="map-layout">
+          <div>
+            <div class="amap-wrap" id="amap-wrap"><div class="amap-inner" id="amap-inner"><div class="empty"><i class="ti ti-map-2"></i><p>Choose a site.</p></div></div></div>
+            <div class="map-legend" id="map-legend" style="margin-top:8px"></div>
+          </div>
+          <div class="map-side" id="map-side"></div>
+        </div>
+      </div>
+
       <!-- ══════════ SPECIAL VISITS ══════════ -->
       <div class="panel" id="panel-special">
         <div class="page-header">
@@ -599,16 +668,31 @@ textarea{resize:vertical;min-height:80px}
   </div>
 </div>
 <div class="modal-bg" id="modal-add-unit">
-  <div class="modal">
-    <div class="modal-title">Add inspection unit</div>
+  <div class="modal" style="width:620px">
+    <div class="modal-title">Add station</div>
     <div class="field"><label>Label</label><input type="text" id="mu-label" placeholder="e.g. Bait box BB-01"></div>
     <div class="field"><label>Barcode</label><input type="text" id="mu-barcode" placeholder="e.g. BB-001-SND" autocomplete="off"></div>
     <div class="field"><label>Unit type</label>
       <select id="mu-type"><option value="bait">Bait box</option><option value="fly">Fly unit</option></select>
     </div>
+    <div class="field"><label>Location</label><select id="mu-loc"></select></div>
+    <div class="field" id="mu-map-field"><label>Position on site map <span id="mu-pos-hint" style="text-transform:none;font-weight:500"></span></label>
+      <div id="mu-map" style="position:relative;border:1px solid var(--border2);border-radius:8px;overflow:hidden;cursor:crosshair;max-height:340px;overflow-y:auto"></div>
+    </div>
     <div class="form-actions">
       <button class="btn btn-ghost" onclick="closeModal('modal-add-unit')">Cancel</button>
       <button class="btn btn-primary" onclick="addUnit()"><i class="ti ti-plus"></i> Add unit</button>
+    </div>
+  </div>
+</div>
+<div class="modal-bg" id="modal-area">
+  <div class="modal" style="width:420px">
+    <div class="modal-title">Which location is this area?</div>
+    <div class="field"><label>Location</label><select id="ma-loc" onchange="document.getElementById('ma-new-wrap').style.display=this.value==='__new'?'flex':'none'"></select></div>
+    <div class="field" id="ma-new-wrap" style="display:none"><label>New location name</label><input type="text" id="ma-new" placeholder="e.g. Dry store"></div>
+    <div class="form-actions">
+      <button class="btn btn-ghost" onclick="closeModal('modal-area')">Later</button>
+      <button class="btn btn-primary" onclick="saveAreaLink()"><i class="ti ti-link"></i> Link</button>
     </div>
   </div>
 </div>
@@ -713,6 +797,7 @@ function nav(panelId) {
   if (panelId === 'panel-inspections') loadInspections();
   if (panelId === 'panel-dashboard')   loadDashboard();
   if (panelId === 'panel-special' && !_svLoaded) loadSpecials();
+  if (panelId === 'panel-maps' && !_amap.siteId && _sites.length) loadMapSite(document.getElementById('map-site').value || _sites[0].id);
   if (panelId === 'panel-reports' && !_rvLoaded) findVisits();
 }
 
@@ -1145,6 +1230,7 @@ async function loadSites() {
     console.log('[loadSites] built _sites', JSON.parse(JSON.stringify(_sites)));
     console.log('[loadSites] orphans', _orphanUnits);
     renderSiteTree();
+    if (_amap.plan) { fillMapSiteSelect(); renderAmap(); }
   } catch(e) { toast('Failed to load sites: ' + e.message, 'error'); console.error('[loadSites] error', e); }
 }
 
@@ -1180,6 +1266,7 @@ function renderSiteTree() {
       <div class="tree-site-hd">
         <div class="site-icon"><i class="ti ti-building-skyscraper"></i></div>
         <div class="site-info"><div class="site-name">${site.name}</div><div class="site-addr">${site.address||''}</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="openMapFor('${site.id}')" style="margin-right:6px"><i class="ti ti-map-2"></i> ${site.map_file ? 'Site map' : 'Add map'}</button>
         <button class="btn btn-ghost btn-sm" onclick="openAddLoc('${site.id}')"><i class="ti ti-plus"></i> Location</button>
         <button class="btn btn-danger btn-sm" style="margin-left:6px" onclick="deleteSite('${site.id}','${site.name}')"><i class="ti ti-trash"></i></button>
       </div>
@@ -1211,18 +1298,22 @@ function renderSiteTree() {
 
 let _addLocSiteId=null, _addUnitLocId=null, _orphanUnits=[];
 function openAddLoc(siteId)       { _addLocSiteId = siteId; openModal('modal-add-loc'); }
-function openAddUnit(siteId,locId){ _addUnitLocId = locId;  openModal('modal-add-unit'); }
+
 
 async function addSite() {
   const name = document.getElementById('ms-name').value.trim();
   const addr = document.getElementById('ms-addr').value.trim();
   if (!name) { toast('Name required', 'error'); return; }
   try {
-    await sb('pt_sites', { method:'POST', body: JSON.stringify({ name, address: addr }) });
+    const rows = await sb('pt_sites', { method:'POST', body: JSON.stringify({ name, address: addr }) });
     closeModal('modal-add-site');
     document.getElementById('ms-name').value = '';
     document.getElementById('ms-addr').value = '';
-    toast('Site added', 'success'); await loadSites();
+    await loadSites();
+    // New site → straight into the map editor to draw its plan.
+    const id = rows && rows[0] && rows[0].id;
+    if (id) { toast('Site added — now draw its plan', 'success'); openMapFor(id); }
+    else toast('Site added', 'success');
   } catch(e) { toast('Error: ' + e.message, 'error'); }
 }
 async function addLocation() {
@@ -1234,20 +1325,6 @@ async function addLocation() {
     closeModal('modal-add-loc');
     document.getElementById('ml-name').value = '';
     toast('Location added', 'success'); await loadSites();
-  } catch(e) { toast('Error: ' + e.message, 'error'); }
-}
-async function addUnit() {
-  const label   = document.getElementById('mu-label').value.trim();
-  const barcode = document.getElementById('mu-barcode').value.trim();
-  const type    = document.getElementById('mu-type').value;
-  if (!label || !barcode) { toast('Label and barcode required', 'error'); return; }
-  if (!_addUnitLocId) { toast('No location selected — close this and click "+ Unit" from a location row', 'error'); return; }
-  try {
-    await sb('pt_units', { method:'POST', body: JSON.stringify({ label, barcode, unit_type: type, location_id: _addUnitLocId }) });
-    closeModal('modal-add-unit');
-    document.getElementById('mu-label').value = '';
-    document.getElementById('mu-barcode').value = '';
-    toast('Unit added', 'success'); await loadSites();
   } catch(e) { toast('Error: ' + e.message, 'error'); }
 }
 async function deleteSite(id, name) {
@@ -1659,6 +1736,19 @@ function buildReport(key, date, insp, specials) {
       ${tile(flyRows.length ? catches : '—', 'Fly unit catches')}
     </div>
 
+    ${(() => {
+      const plan = site && parsePlan(site.map_json);
+      if (!planHasContent(plan)) return '';
+      const names = {}; (site.locations || []).forEach(l => { names[l.id] = l.name; });
+      const pins = units.filter(u => u.map_x != null).map(u => {
+        const r = latest.get(u.id);
+        const st = !r ? 'none' : (RPT_ISSUES.includes(r.condition) || (r.inspected && r.inspected !== 'Yes') || r.barcode_match === false) ? 'bad' : 'ok';
+        return `<div class="apin ${u.unit_type} ${st}" style="left:${u.map_x * 100}%;top:${u.map_y * 100}%"><b></b><span>${esc(u.label)}</span></div>`;
+      }).join('');
+      return `<h2>Site map</h2><div class="rpt-map">${planSVG(plan, id => names[id] || '', null)}<div>${pins}</div></div>
+        <div class="muted" style="font-size:11px;margin-top:4px"><span style="color:#059669">●</span> OK &nbsp; <span style="color:#dc2626">●</span> Issue &nbsp; <span style="color:#9ca3af">●</span> Not checked</div>`;
+    })()}
+
     <h2>Issues requiring attention</h2>
     ${issueRows.length ? `<table><thead><tr><th>Location</th><th>Unit</th><th>Inspected</th><th>Condition</th><th>Barcode</th><th>Notes</th></tr></thead><tbody>
       ${issueRows.map(r => `<tr><td>${esc(r.location_name)}</td><td><b>${esc(r.unit_label)}</b></td><td>${esc(r.inspected)}</td><td>${condTag(r)}</td>
@@ -1714,6 +1804,598 @@ function buildReport(key, date, insp, specials) {
   </div>`;
 }
 
+// ── PLAN RENDERER (shared: identical copy in index.html and admin.html) ──────
+// A site plan is JSON stored in pt_sites.map_json:
+//   { v:1, w, h, bg_opacity,
+//     areas:  [{ id, loc, x, y, w, h, c }]   loc = pt_locations.id (area = location), c = colour index
+//     walls:  [{ x1, y1, x2, y2 }]
+//     doors:  [{ x1, y1, x2, y2 }]
+//     labels: [{ x, y, t, s }] }
+// Coordinates are plan units (w × h). Station pins use pt_units.map_x/map_y as fractions 0..1.
+const AREA_FILLS = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#e0e7ff', '#ccfbf1', '#fee2e2', '#f3e8ff'];
+function parsePlan(json) {
+  try {
+    const p = json ? JSON.parse(json) : null;
+    if (!p || !p.w || !p.h) return null;
+    for (const k of ['areas', 'walls', 'doors', 'labels']) p[k] = Array.isArray(p[k]) ? p[k] : [];
+    return p;
+  } catch { return null; }
+}
+function planHasContent(p) { return !!p && (p.areas.length + p.walls.length + p.doors.length + p.labels.length) > 0; }
+// locName(id) -> location name or ''. opts: { edit, grid, sel:{k,i}, temp:{k,x1,y1,x2,y2} }
+function planSVG(plan, locName, bgUrl, opts = {}) {
+  const W = plan.w, H = plan.h, ed = !!opts.edit;
+  const hit = ed ? ' style="cursor:move"' : '';
+  let s = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;background:#fff">`;
+  if (opts.grid) s += `<defs><pattern id="pg" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#eef2f7" stroke-width="1"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
+  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 0.35}" style="pointer-events:none"/>`;
+  plan.areas.forEach((a, i) => {
+    const name = a.loc ? locName(a.loc) : '';
+    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.7 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
+    s += `<text x="${a.x + 8}" y="${a.y + 22}" font-size="16" font-weight="600" fill="${name ? '#334155' : '#dc2626'}" font-family="DM Sans,sans-serif" style="pointer-events:none">${esc(name || (ed ? 'Unlinked area' : ''))}</text>`;
+  });
+  plan.walls.forEach((w, i) => {
+    s += `<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="#1f2937" stroke-width="6" stroke-linecap="square" style="pointer-events:none"/>`;
+    if (ed) s += `<line data-k="walls" data-i="${i}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="transparent" stroke-width="18"${hit}/>`;
+  });
+  plan.doors.forEach((d, i) => {
+    s += `<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#fff" stroke-width="10" style="pointer-events:none"/>`;
+    s += `<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#b45309" stroke-width="3" stroke-dasharray="6 4" style="pointer-events:none"/>`;
+    if (ed) s += `<line data-k="doors" data-i="${i}" x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="transparent" stroke-width="18"${hit}/>`;
+  });
+  plan.labels.forEach((l, i) => {
+    s += `<text data-k="labels" data-i="${i}" x="${l.x}" y="${l.y}" font-size="${l.s || 16}" fill="#475569" font-family="DM Sans,sans-serif" dominant-baseline="central"${hit}>${esc(l.t)}</text>`;
+  });
+  const t = opts.temp;
+  if (t) {
+    if (t.k === 'areas') s += `<rect x="${Math.min(t.x1, t.x2)}" y="${Math.min(t.y1, t.y2)}" width="${Math.abs(t.x2 - t.x1)}" height="${Math.abs(t.y2 - t.y1)}" fill="#dbeafe" fill-opacity="0.6" stroke="#0f4c81" stroke-width="2" stroke-dasharray="6 4"/>`;
+    else s += `<line x1="${t.x1}" y1="${t.y1}" x2="${t.x2}" y2="${t.y2}" stroke="${t.k === 'doors' ? '#b45309' : '#1f2937'}" stroke-width="${t.k === 'doors' ? 3 : 6}" stroke-dasharray="${t.k === 'doors' ? '6 4' : ''}" stroke-linecap="square" opacity="0.7"/>`;
+  }
+  const sel = opts.sel;
+  if (ed && sel && plan[sel.k] && plan[sel.k][sel.i]) {
+    const o = plan[sel.k][sel.i];
+    const hs = (x, y, h) => `<rect data-handle="${h}" x="${x - 7}" y="${y - 7}" width="14" height="14" fill="#fff" stroke="#0f4c81" stroke-width="2" style="cursor:pointer"/>`;
+    if (sel.k === 'areas') s += `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#0f4c81" stroke-width="2" stroke-dasharray="6 4" style="pointer-events:none"/>` + hs(o.x + o.w, o.y + o.h, 'br');
+    else if (sel.k === 'labels') s += `<circle cx="${o.x}" cy="${o.y}" r="5" fill="#0f4c81" style="pointer-events:none"/>`;
+    else s += hs(o.x1, o.y1, 'p1') + hs(o.x2, o.y2, 'p2');
+  }
+  return s + '</svg>';
+}
+
+// ── SITE MAP EDITOR ────────────────────────────────────────────────
+// Edit mode: draw the plan (areas = locations, walls, doors, text), place/move stations.
+// Activity mode: pins coloured by inspections in a date range; click a pin for its history.
+const _amap = { siteId: null, mode: 'edit', plan: null, bgUrl: null, tool: 'select', sel: null, drag: null,
+  undo: [], zoom: 1, placing: null, selUnit: null, saveT: null, act: null, areaIdx: null };
+const PLAN_SIZES = { landscape: [1000, 700], portrait: [700, 1000], wide: [1400, 700], square: [1000, 1000] };
+const SNAP = 10;
+
+function newPlan() { return { v: 1, w: 1000, h: 700, bg_opacity: 0.35, areas: [], walls: [], doors: [], labels: [] }; }
+function amSite() { return _sites.find(s => s.id === _amap.siteId); }
+function amLocName(id) { const l = (amSite()?.locations || []).find(x => x.id === id); return l ? l.name : ''; }
+function amUnits() { const out = []; (amSite()?.locations || []).forEach(l => (l.units || []).forEach(u => out.push({ u, l }))); return out; }
+function areaAt(plan, x, y) { // smallest linked area containing the point
+  return plan.areas.filter(a => a.loc && x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)
+    .sort((a, b) => a.w * a.h - b.w * b.h)[0] || null;
+}
+async function adminBlobURL(pathname) {
+  const r = await fetch(S.url + pathname, { headers: { 'apikey': S.key, 'Authorization': `Bearer ${S.key}` } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return URL.createObjectURL(await r.blob());
+}
+
+function openMapFor(siteId) {
+  _amap.siteId = siteId; // stops nav() from loading the first site instead
+  nav('panel-maps');
+  loadMapSite(siteId);
+}
+function fillMapSiteSelect() {
+  const sel = document.getElementById('map-site');
+  sel.innerHTML = _sites.map(s => `<option value="${s.id}">${esc(s.name)}${parsePlan(s.map_json) ? '' : ' (no plan yet)'}</option>`).join('');
+  if (_amap.siteId) sel.value = _amap.siteId;
+}
+async function loadMapSite(siteId) {
+  if (_amap.saveT) { clearTimeout(_amap.saveT); await savePlan(); }
+  _amap.siteId = siteId;
+  fillMapSiteSelect();
+  const site = amSite();
+  if (!site) return;
+  _amap.plan = parsePlan(site.map_json) || newPlan();
+  _amap.sel = null; _amap.undo = []; _amap.placing = null; _amap.selUnit = null; _amap.zoom = 1; _amap.act = null;
+  _amap.bgUrl = null;
+  setMapStatus(parsePlan(site.map_json) ? '' : 'New plan — draw areas first, then add stations');
+  renderAmap();
+  if (site.map_file) {
+    try {
+      const url = await adminBlobURL('/maps/' + encodeURIComponent(site.map_file));
+      if (_amap.siteId !== siteId) { URL.revokeObjectURL(url); return; } // user switched site meanwhile
+      _amap.bgUrl = url; renderAmap();
+    }
+    catch (e) { setMapStatus('Background image missing on server'); }
+  }
+  if (_amap.mode === 'activity') loadMapActivity();
+}
+function setMapStatus(t) { document.getElementById('map-status').textContent = t; }
+function setMapMode(m) {
+  _amap.mode = m; _amap.sel = null; _amap.placing = null; _amap.selUnit = null;
+  document.getElementById('mm-edit').classList.toggle('on', m === 'edit');
+  document.getElementById('mm-act').classList.toggle('on', m === 'activity');
+  document.getElementById('map-tools').style.display = m === 'edit' ? '' : 'none';
+  document.getElementById('btn-undo').style.display = m === 'edit' ? '' : 'none';
+  document.getElementById('map-dates').style.display = m === 'activity' ? 'flex' : 'none';
+  if (m === 'activity') {
+    if (!document.getElementById('map-from').value) { document.getElementById('map-from').value = isoDaysAgo(29); document.getElementById('map-to').value = new Date().toISOString().slice(0, 10); }
+    loadMapActivity();
+  }
+  renderAmap();
+}
+function setTool(t) {
+  _amap.tool = t; _amap.placing = null;
+  document.querySelectorAll('#tool-seg button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  const hints = { areas: 'Drag to draw an area, then link it to a location', walls: 'Drag to draw a wall (straight; hold Shift for angled)',
+    doors: 'Drag along a wall to mark a door', labels: 'Click where the text should go', station: 'Click where the new station is', select: '' };
+  setMapStatus(hints[t]);
+  renderAmap();
+}
+function amapZoom(f) {
+  const wrap = document.getElementById('amap-wrap'), inner = document.getElementById('amap-inner');
+  const cx = wrap.clientWidth / 2, cy = wrap.clientHeight / 2;
+  const fx = (wrap.scrollLeft + cx) / inner.offsetWidth, fy = (wrap.scrollTop + cy) / inner.offsetHeight;
+  _amap.zoom = Math.max(1, Math.min(5, _amap.zoom * f));
+  inner.style.width = (_amap.zoom * 100) + '%';
+  wrap.scrollLeft = fx * inner.offsetWidth - cx; wrap.scrollTop = fy * inner.offsetHeight - cy;
+}
+
+// ── render ──
+function renderAmap() {
+  const inner = document.getElementById('amap-inner');
+  const plan = _amap.plan;
+  if (!plan) return;
+  inner.style.width = (_amap.zoom * 100) + '%';
+  inner.classList.toggle('placing', _amap.mode === 'edit' && (_amap.tool !== 'select' || !!_amap.placing));
+  const svg = planSVG(plan, amLocName, _amap.bgUrl, { edit: _amap.mode === 'edit', grid: _amap.mode === 'edit', sel: _amap.sel, temp: _amap.drag && _amap.drag.type === 'draw' ? _amap.drag.t : null });
+  inner.innerHTML = svg + `<div>${amPinsHTML()}</div>`;
+  renderAmapLegend();
+  renderAmapSide();
+}
+function amPinsHTML() {
+  return amUnits().filter(({ u }) => u.map_x != null && u.map_y != null).map(({ u }) => {
+    let cls = 'place', badge = '';
+    if (_amap.mode === 'activity') {
+      const a = _amap.act && _amap.act.byUnit.get(u.id);
+      cls = !a ? 'none' : a.latestBad ? 'bad' : a.issues ? 'warn' : 'ok';
+      if (a && a.issues) badge = a.issues;
+    }
+    const lbl = esc(u.label) + (_amap.mode === 'activity' && u.unit_type === 'fly' && _amap.act?.byUnit.get(u.id)?.catches ? ' · ' + _amap.act.byUnit.get(u.id).catches : '');
+    return `<div class="apin ${u.unit_type} ${cls}${_amap.selUnit === u.id ? ' sel' : ''}" data-unit="${u.id}" style="left:${u.map_x * 100}%;top:${u.map_y * 100}%"><b>${badge}</b><span>${lbl}</span></div>`;
+  }).join('');
+}
+function renderAmapLegend() {
+  const el = document.getElementById('map-legend');
+  el.innerHTML = _amap.mode === 'activity'
+    ? '<span><i style="background:#059669"></i>All OK</span><span><i style="background:#d97706"></i>Had issues (latest OK)</span><span><i style="background:#dc2626"></i>Latest is an issue</span><span><i style="background:#9ca3af"></i>Not inspected in period</span><span style="color:var(--text3)">Number on pin = issues in period</span>'
+    : '<span style="color:var(--text3)">Delete key removes the selected item · Ctrl+Z undo · Esc cancels · Double-click an area to change its location</span>';
+}
+
+function renderAmapSide() {
+  const side = document.getElementById('map-side');
+  const site = amSite();
+  if (!site) { side.innerHTML = ''; return; }
+  const units = amUnits();
+  if (_amap.mode === 'activity') { side.innerHTML = amActivitySide(units); return; }
+
+  const plan = _amap.plan, sel = _amap.sel;
+  let props = '';
+  if (sel && plan[sel.k] && plan[sel.k][sel.i]) {
+    const o = plan[sel.k][sel.i];
+    if (sel.k === 'areas') {
+      props = `<div class="field mb-16"><label>Location</label><select onchange="relinkArea(${sel.i}, this.value)">
+          <option value="">— not linked —</option>${(site.locations || []).map(l => `<option value="${l.id}"${l.id === o.loc ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
+          <option value="__new">+ New location…</option></select></div>
+        <div class="field mb-16"><label>Colour</label><div style="display:flex;gap:6px">${AREA_FILLS.map((c, i) => `<span onclick="setAreaColor(${sel.i},${i})" style="width:24px;height:24px;border-radius:6px;background:${c};border:2px solid ${(o.c || 0) === i ? 'var(--brand)' : 'var(--border2)'};cursor:pointer"></span>`).join('')}</div></div>`;
+    } else if (sel.k === 'labels') {
+      props = `<div class="field mb-16"><label>Text</label><input type="text" value="${esc(o.t)}" oninput="setLabelText(${sel.i}, this.value)"></div>
+        <div class="field mb-16"><label>Size</label><select onchange="setLabelSize(${sel.i}, this.value)">${[12, 16, 22, 30].map(n => `<option${(o.s || 16) === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`;
+    }
+    props = `<div style="padding:12px 14px;border-bottom:1px solid var(--border)"><div style="font-size:12px;font-weight:700;color:var(--text3);margin-bottom:8px;text-transform:uppercase">Selected ${({ areas: 'area', walls: 'wall', doors: 'door', labels: 'text' })[sel.k]}</div>${props}
+      <button class="btn btn-danger btn-sm" onclick="amDeleteSel()"><i class="ti ti-trash"></i> Delete</button></div>`;
+  }
+  const unplaced = units.filter(x => x.u.map_x == null).length;
+  const byLoc = (site.locations || []).map(l => ({ l, us: units.filter(x => x.l.id === l.id) }));
+  side.innerHTML = `<div class="map-side-hd">${esc(site.name)}</div>
+    ${props}
+    <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" onclick="setTool('station')"><i class="ti ti-map-pin-plus"></i> Add station</button>
+        <button class="btn btn-ghost btn-sm" onclick="openAddLoc('${site.id}')"><i class="ti ti-plus"></i> Location</button>
+      </div>
+      <div class="field"><label>Plan shape</label><select onchange="setPlanSize(this.value)">${Object.keys(PLAN_SIZES).map(k => `<option value="${k}"${PLAN_SIZES[k][0] === plan.w && PLAN_SIZES[k][1] === plan.h ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${PLAN_SIZES[k].join(' × ')})</option>`).join('')}${Object.values(PLAN_SIZES).some(v => v[0] === plan.w && v[1] === plan.h) ? '' : `<option selected>Custom (${plan.w} × ${plan.h})</option>`}</select></div>
+      <div class="field"><label>Trace over a photo / PDF (optional)</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer"><i class="ti ti-photo-up"></i> ${site.map_file ? 'Replace' : 'Upload'}<input type="file" accept="image/png,image/jpeg,application/pdf" style="display:none" onchange="uploadSiteMap(this)"></label>
+          ${site.map_file ? `<input type="range" min="0" max="1" step="0.05" value="${plan.bg_opacity ?? 0.35}" oninput="setBgOpacity(this.value)" title="Background strength" style="flex:1;padding:0">
+          <button class="btn btn-ghost btn-sm" onclick="removeBg()" title="Remove background"><i class="ti ti-x"></i></button>` : ''}
+        </div></div>
+    </div>
+    <div class="map-side-hd" style="position:static">Stations ${unplaced ? `<span class="tag warn" style="margin-left:6px">${unplaced} not on map</span>` : ''}</div>
+    ${byLoc.map(({ l, us }) => `<div class="ms-loc">${esc(l.name)}${plan.areas.some(a => a.loc === l.id) ? '' : ' <span style="color:var(--warn);text-transform:none;font-weight:600">· no area drawn</span>'}</div>
+      ${us.map(({ u }) => `<div class="ms-unit${_amap.selUnit === u.id || _amap.placing === u.id ? ' active' : ''}" onclick="sideUnitClick('${u.id}')">
+        <span class="tag ${u.unit_type}">${u.unit_type === 'bait' ? 'Bait' : 'Fly'}</span>${esc(u.label)}
+        <span class="st">${_amap.placing === u.id ? 'click map…' : u.map_x == null ? 'place' : ''}</span>
+        ${u.map_x != null ? `<button class="btn btn-ghost btn-sm" style="padding:2px 6px" title="Remove from map" onclick="event.stopPropagation();unplaceUnit('${u.id}')"><i class="ti ti-map-pin-off"></i></button>` : ''}
+      </div>`).join('') || '<div style="padding:4px 14px 8px;font-size:12px;color:var(--text3)">No stations</div>'}`).join('')}
+    <div style="height:10px"></div>`;
+}
+
+// ── plan edits ──
+function pushUndo() { _amap.undo.push(JSON.stringify(_amap.plan)); if (_amap.undo.length > 60) _amap.undo.shift(); }
+function amapUndo() { if (!_amap.undo.length) return; _amap.plan = JSON.parse(_amap.undo.pop()); _amap.sel = null; renderAmap(); scheduleSave(); }
+function scheduleSave() { setMapStatus('Unsaved changes…'); clearTimeout(_amap.saveT); _amap.saveT = setTimeout(savePlan, 900); }
+async function savePlan() {
+  _amap.saveT = null;
+  const site = amSite(); if (!site) return;
+  const json = JSON.stringify(_amap.plan);
+  try {
+    setMapStatus('Saving…');
+    await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_json: json, map_updated_at: new Date().toISOString() }) });
+    site.map_json = json;
+    setMapStatus('Saved ' + new Date().toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' }));
+  } catch (e) { setMapStatus('NOT SAVED — ' + e.message.slice(0, 80)); toast('Plan not saved: ' + e.message, 'error'); }
+}
+function amDeleteSel() {
+  const s = _amap.sel; if (!s) return;
+  pushUndo(); _amap.plan[s.k].splice(s.i, 1); _amap.sel = null; renderAmap(); scheduleSave();
+}
+function setAreaColor(i, c) { pushUndo(); _amap.plan.areas[i].c = c; renderAmap(); scheduleSave(); }
+function setLabelText(i, t) { _amap.plan.labels[i].t = t; const svgOnly = document.querySelector(`#amap-inner text[data-k="labels"][data-i="${i}"]`); if (svgOnly) svgOnly.textContent = t; scheduleSave(); }
+function setLabelSize(i, v) { pushUndo(); _amap.plan.labels[i].s = Number(v); renderAmap(); scheduleSave(); }
+function setBgOpacity(v) { _amap.plan.bg_opacity = Number(v); const img = document.querySelector('#amap-inner image'); if (img) img.setAttribute('opacity', v); scheduleSave(); }
+function setPlanSize(k) {
+  const v = PLAN_SIZES[k]; if (!v) return;
+  const p = _amap.plan;
+  const maxX = Math.max(0, ...p.areas.map(a => a.x + a.w), ...p.walls.concat(p.doors).flatMap(w => [w.x1, w.x2]), ...p.labels.map(l => l.x));
+  const maxY = Math.max(0, ...p.areas.map(a => a.y + a.h), ...p.walls.concat(p.doors).flatMap(w => [w.y1, w.y2]), ...p.labels.map(l => l.y));
+  if (maxX > v[0] || maxY > v[1]) { toast('Some of the drawing would fall outside that shape — move it first', 'error'); renderAmapSide(); return; }
+  pushUndo(); p.w = v[0]; p.h = v[1];
+  toast('Station pins are stored relative to the plan size — check their positions', '');
+  renderAmap(); scheduleSave();
+}
+function relinkArea(i, v) {
+  if (v === '__new') { openAreaModal(i, true); return; }
+  pushUndo(); _amap.plan.areas[i].loc = v || null; renderAmap(); scheduleSave();
+}
+function openAreaModal(i, forceNew) {
+  _amap.areaIdx = i;
+  const site = amSite();
+  const used = new Set(_amap.plan.areas.map(a => a.loc).filter(Boolean));
+  const sel = document.getElementById('ma-loc');
+  const locs = site.locations || [];
+  sel.innerHTML = locs.map(l => `<option value="${l.id}">${esc(l.name)}${used.has(l.id) ? ' (already has an area)' : ''}</option>`).join('') + '<option value="__new">+ New location…</option>';
+  const firstFree = locs.find(l => !used.has(l.id));
+  sel.value = forceNew || !firstFree ? '__new' : firstFree.id;
+  document.getElementById('ma-new-wrap').style.display = sel.value === '__new' ? 'flex' : 'none';
+  document.getElementById('ma-new').value = '';
+  openModal('modal-area');
+  setTimeout(() => (sel.value === '__new' ? document.getElementById('ma-new') : sel).focus(), 50);
+}
+async function saveAreaLink() {
+  const i = _amap.areaIdx, site = amSite();
+  let locId = document.getElementById('ma-loc').value;
+  if (locId === '__new') {
+    const name = document.getElementById('ma-new').value.trim();
+    if (!name) { toast('Enter a name for the new location', 'error'); return; }
+    try {
+      const rows = await sb('pt_locations', { method: 'POST', body: JSON.stringify({ name, icon: 'ti-map-pin', site_id: site.id }) });
+      locId = rows && rows[0] && rows[0].id;
+      await loadSites();
+      toast('Location "' + name + '" created', 'success');
+    } catch (e) { toast('Could not create location: ' + e.message, 'error'); return; }
+  }
+  if (_amap.plan.areas[i]) { pushUndo(); _amap.plan.areas[i].loc = locId; }
+  closeModal('modal-area');
+  renderAmap(); scheduleSave();
+}
+
+// ── stations ──
+async function patchUnit(id, body) {
+  await sb(`pt_units?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+  amUnits().forEach(({ u }) => { if (u.id === id) Object.assign(u, body); });
+}
+async function placeUnitAt(id, p, reassign) {
+  const body = { map_x: +(p.x / _amap.plan.w).toFixed(5), map_y: +(p.y / _amap.plan.h).toFixed(5) };
+  const area = areaAt(_amap.plan, p.x, p.y);
+  const cur = amUnits().find(x => x.u.id === id);
+  if (reassign && area && cur && area.loc !== cur.l.id) body.location_id = area.loc;
+  try {
+    await patchUnit(id, body);
+    if (body.location_id) { toast(`${cur.u.label} moved to ${amLocName(area.loc)}`, 'success'); await loadSites(); }
+  } catch (e) { toast('Could not save position: ' + e.message, 'error'); }
+  renderAmap();
+}
+async function unplaceUnit(id) {
+  try { await patchUnit(id, { map_x: null, map_y: null }); } catch (e) { toast(e.message, 'error'); }
+  renderAmap();
+}
+function sideUnitClick(id) {
+  const x = amUnits().find(v => v.u.id === id); if (!x) return;
+  if (x.u.map_x == null) { _amap.placing = id; _amap.tool = 'select'; document.querySelectorAll('#tool-seg button').forEach(b => b.classList.toggle('on', b.dataset.tool === 'select')); setMapStatus('Click the map where ' + x.u.label + ' is'); }
+  else { _amap.selUnit = id; _amap.placing = null; }
+  renderAmap();
+  const pin = document.querySelector(`.apin[data-unit="${id}"]`);
+  if (pin) pin.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+}
+
+// ── mouse ──
+function planPt(e, snap = true) {
+  const svg = document.querySelector('#amap-inner svg'); const r = svg.getBoundingClientRect();
+  let x = (e.clientX - r.left) / r.width * _amap.plan.w, y = (e.clientY - r.top) / r.height * _amap.plan.h;
+  x = Math.max(0, Math.min(_amap.plan.w, x)); y = Math.max(0, Math.min(_amap.plan.h, y));
+  if (snap && !e.altKey) { x = Math.round(x / SNAP) * SNAP; y = Math.round(y / SNAP) * SNAP; }
+  return { x, y };
+}
+let _amRaf = 0;
+function amRender() { cancelAnimationFrame(_amRaf); _amRaf = requestAnimationFrame(renderAmap); }
+function amMouseDown(e) {
+  if (e.button !== 0 || !_amap.plan || !document.querySelector('#amap-inner svg')) return;
+  const pinEl = e.target.closest('.apin');
+  if (_amap.mode === 'activity') { if (pinEl) { _amap.selUnit = pinEl.dataset.unit; renderAmap(); } return; }
+  e.preventDefault();
+  const p = planPt(e);
+  if (_amap.placing) { const id = _amap.placing; _amap.placing = null; setMapStatus(''); placeUnitAt(id, p, true); return; }
+  const t = _amap.tool;
+  if (t === 'select') {
+    if (pinEl) { _amap.selUnit = pinEl.dataset.unit; _amap.sel = null; _amap.drag = { type: 'pin', id: pinEl.dataset.unit, moved: false }; renderAmap(); return; }
+    const h = e.target.dataset && e.target.dataset.handle;
+    if (h && _amap.sel) { pushUndo(); _amap.drag = { type: 'handle', h, moved: false }; return; }
+    const k = e.target.dataset && e.target.dataset.k;
+    if (k) {
+      const i = +e.target.dataset.i;
+      _amap.sel = { k, i }; _amap.selUnit = null;
+      _amap.drag = { type: 'move', start: p, orig: JSON.stringify(_amap.plan[k][i]), moved: false };
+      renderAmap(); return;
+    }
+    _amap.sel = null; _amap.selUnit = null; renderAmap(); return;
+  }
+  if (t === 'areas' || t === 'walls' || t === 'doors') { _amap.drag = { type: 'draw', t: { k: t, x1: p.x, y1: p.y, x2: p.x, y2: p.y } }; return; }
+  if (t === 'labels') {
+    const txt = prompt('Text to show on the plan'); if (!txt) return;
+    pushUndo(); _amap.plan.labels.push({ x: p.x, y: p.y, t: txt, s: 16 });
+    _amap.sel = { k: 'labels', i: _amap.plan.labels.length - 1 }; setTool('select'); scheduleSave(); return;
+  }
+  if (t === 'station') { const area = areaAt(_amap.plan, p.x, p.y); openAddUnit(_amap.siteId, area ? area.loc : null, { x: p.x / _amap.plan.w, y: p.y / _amap.plan.h }); }
+}
+function amMouseMove(e) {
+  const d = _amap.drag; if (!d) return;
+  const p = planPt(e);
+  if (d.type === 'draw') {
+    d.t.x2 = p.x; d.t.y2 = p.y;
+    if (d.t.k !== 'areas' && !e.shiftKey) { if (Math.abs(p.x - d.t.x1) >= Math.abs(p.y - d.t.y1)) d.t.y2 = d.t.y1; else d.t.x2 = d.t.x1; }
+  } else if (d.type === 'move') {
+    const { k, i } = _amap.sel, o = JSON.parse(d.orig), dx = p.x - d.start.x, dy = p.y - d.start.y;
+    if (!d.moved && (dx || dy)) { pushUndo(); d.moved = true; }
+    if (k === 'areas' || k === 'labels') { o.x += dx; o.y += dy; } else { o.x1 += dx; o.x2 += dx; o.y1 += dy; o.y2 += dy; }
+    _amap.plan[k][i] = o;
+  } else if (d.type === 'handle') {
+    const { k, i } = _amap.sel, o = _amap.plan[k][i]; d.moved = true;
+    if (k === 'areas') { o.w = Math.max(20, p.x - o.x); o.h = Math.max(20, p.y - o.y); }
+    else if (d.h === 'p1') { o.x1 = p.x; o.y1 = p.y; } else { o.x2 = p.x; o.y2 = p.y; }
+  } else if (d.type === 'pin') {
+    const x = amUnits().find(v => v.u.id === d.id); if (!x) return;
+    const q = planPt(e, false); d.moved = true; d.p = q;
+    x.u.map_x = q.x / _amap.plan.w; x.u.map_y = q.y / _amap.plan.h;
+  }
+  amRender();
+}
+function amMouseUp() {
+  const d = _amap.drag; if (!d) return;
+  _amap.drag = null;
+  if (d.type === 'draw') {
+    const t = d.t;
+    if (t.k === 'areas') {
+      const a = { id: Date.now().toString(36), loc: null, x: Math.min(t.x1, t.x2), y: Math.min(t.y1, t.y2), w: Math.abs(t.x2 - t.x1), h: Math.abs(t.y2 - t.y1), c: _amap.plan.areas.length % AREA_FILLS.length };
+      if (a.w < 20 || a.h < 20) { renderAmap(); return; }
+      pushUndo(); _amap.plan.areas.push(a);
+      _amap.sel = { k: 'areas', i: _amap.plan.areas.length - 1 };
+      renderAmap(); scheduleSave(); openAreaModal(_amap.sel.i);
+    } else {
+      if (Math.hypot(t.x2 - t.x1, t.y2 - t.y1) < 10) { renderAmap(); return; }
+      pushUndo(); _amap.plan[t.k].push({ x1: t.x1, y1: t.y1, x2: t.x2, y2: t.y2 });
+      renderAmap(); scheduleSave(); // stay in the tool so walls can be drawn one after another
+    }
+  } else if (d.type === 'pin') {
+    if (d.moved && d.p) placeUnitAt(d.id, d.p, true);
+  } else if (d.moved) { renderAmap(); scheduleSave(); }
+}
+function amDblClick(e) {
+  if (_amap.mode !== 'edit') return;
+  if (e.target.dataset && e.target.dataset.k === 'areas') openAreaModal(+e.target.dataset.i);
+  if (e.target.dataset && e.target.dataset.k === 'labels') { const i = +e.target.dataset.i; const t = prompt('Text', _amap.plan.labels[i].t); if (t != null) { pushUndo(); _amap.plan.labels[i].t = t; renderAmap(); scheduleSave(); } }
+}
+(function initAmapEvents() {
+  const wrap = document.getElementById('amap-wrap');
+  wrap.addEventListener('mousedown', amMouseDown);
+  wrap.addEventListener('dblclick', amDblClick);
+  window.addEventListener('mousemove', amMouseMove);
+  window.addEventListener('mouseup', amMouseUp);
+  document.addEventListener('keydown', e => {
+    if (!document.getElementById('panel-maps').classList.contains('active') || _amap.mode !== 'edit') return;
+    if (document.querySelector('.modal-bg.open')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); amapUndo(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { if (_amap.sel) { e.preventDefault(); amDeleteSel(); } return; }
+    if (e.key === 'Escape') { _amap.placing = null; _amap.drag = null; _amap.sel = null; setTool('select'); return; }
+    const k = { v: 'select', a: 'areas', w: 'walls', d: 'doors', t: 'labels', s: 'station' }[e.key.toLowerCase()];
+    if (k && !e.ctrlKey && !e.metaKey) setTool(k);
+  });
+  window.addEventListener('beforeunload', e => { if (_amap.saveT) { e.preventDefault(); e.returnValue = ''; } });
+})();
+
+// ── background image (optional, for tracing) ──
+let _pdfjs = null;
+function loadPdfJs() {
+  if (_pdfjs) return _pdfjs;
+  _pdfjs = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    sc.onerror = () => { _pdfjs = null; reject(new Error('Could not load the PDF reader (needs internet)')); };
+    document.head.appendChild(sc);
+  });
+  return _pdfjs;
+}
+async function fileToCanvas(file, maxDim = 2400) {
+  let src;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+    const page = await pdf.getPage(1);
+    const v1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: maxDim / Math.max(v1.width, v1.height) });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    return c;
+  }
+  src = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Not a readable image')); i.src = URL.createObjectURL(file); });
+  const sc = Math.min(1, maxDim / Math.max(src.naturalWidth, src.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(src.naturalWidth * sc); c.height = Math.round(src.naturalHeight * sc);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(src, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(src.src);
+  return c;
+}
+async function uploadSiteMap(input) {
+  const file = input.files && input.files[0]; input.value = '';
+  const site = amSite(); if (!file || !site) return;
+  try {
+    setMapStatus('Preparing image…');
+    const c = await fileToCanvas(file);
+    let blob = await new Promise(r => c.toBlob(r, 'image/png')), ext = 'png';
+    if (blob.size > 2.5e6) { blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85)); ext = 'jpg'; }
+    const name = `site_${site.id}_${Date.now()}.${ext}`;
+    setMapStatus('Uploading…');
+    const r = await fetch(S.url + '/maps/' + name, { method: 'PUT', headers: { 'Content-Type': ext === 'png' ? 'image/png' : 'image/jpeg', 'apikey': S.key, 'Authorization': `Bearer ${S.key}` }, body: blob });
+    if (!r.ok) throw new Error(await r.text());
+    await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_file: name, map_w: c.width, map_h: c.height, map_updated_at: new Date().toISOString() }) });
+    site.map_file = name; site.map_w = c.width; site.map_h = c.height;
+    // Empty plan: match its shape to the image so tracing lines up.
+    if (!planHasContent(_amap.plan)) { _amap.plan.w = 1000; _amap.plan.h = Math.round(1000 * c.height / c.width / 10) * 10; scheduleSave(); }
+    if (_amap.bgUrl) URL.revokeObjectURL(_amap.bgUrl);
+    _amap.bgUrl = URL.createObjectURL(blob);
+    setMapStatus('Background uploaded — trace areas and walls over it');
+    renderAmap();
+  } catch (e) { setMapStatus(''); toast('Upload failed: ' + e.message, 'error'); }
+}
+async function removeBg() {
+  const site = amSite(); if (!site) return;
+  try {
+    await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_file: null, map_w: null, map_h: null }) });
+    site.map_file = null; if (_amap.bgUrl) URL.revokeObjectURL(_amap.bgUrl); _amap.bgUrl = null; renderAmap();
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ── activity mode ──
+async function loadMapActivity() {
+  const site = amSite(); if (!site) return;
+  const from = document.getElementById('map-from').value, to = document.getElementById('map-to').value;
+  setMapStatus('Loading activity…');
+  try {
+    const rows = await sbAll(`pest_inspections?site_id=eq.${site.id}&tech_date=gte.${from}&tech_date=lte.${to}&select=id,unit_id,tech,tech_date,timestamp,inspected,condition,bait_applied,batch_number,catch_count,barcode_match,notes&order=timestamp.desc`);
+    const byUnit = new Map();
+    rows.forEach(r => {
+      if (!byUnit.has(r.unit_id)) byUnit.set(r.unit_id, { rows: [], issues: 0, catches: 0, latestBad: false });
+      const a = byUnit.get(r.unit_id);
+      const bad = RPT_ISSUES.includes(r.condition) || (r.inspected && r.inspected !== 'Yes') || r.barcode_match === false;
+      if (!a.rows.length) a.latestBad = bad; // rows are newest first
+      a.rows.push(r); if (bad) a.issues++; a.catches += r.catch_count || 0;
+    });
+    _amap.act = { byUnit, from, to, total: rows.length };
+    setMapStatus(rows.length + ' inspections in period');
+  } catch (e) { setMapStatus(''); toast('Could not load activity: ' + e.message, 'error'); }
+  renderAmap();
+}
+function amActivitySide(units) {
+  const act = _amap.act;
+  if (!act) return '<div class="map-side-hd">Loading…</div>';
+  const sel = _amap.selUnit && units.find(x => x.u.id === _amap.selUnit);
+  if (sel) {
+    const a = act.byUnit.get(sel.u.id);
+    return `<div class="map-side-hd"><button class="btn btn-ghost btn-sm" style="padding:2px 8px;margin-right:6px" onclick="_amap.selUnit=null;renderAmap()"><i class="ti ti-arrow-left"></i></button>${esc(sel.u.label)}</div>
+      <div style="padding:12px 14px;font-size:13px;color:var(--text2)">${sel.u.unit_type === 'bait' ? 'Bait box' : 'Fly unit'} · ${esc(sel.l.name)}<br><span class="mono">${esc(sel.u.barcode)}</span><br>
+        <b>${a ? a.rows.length : 0}</b> inspections · <b style="color:${a && a.issues ? 'var(--danger)' : 'inherit'}">${a ? a.issues : 0}</b> issues${sel.u.unit_type === 'fly' && a ? ` · <b>${a.catches}</b> caught` : ''}</div>
+      ${a ? `<table><thead><tr><th>Date</th><th>Condition</th><th>${sel.u.unit_type === 'fly' ? 'Catch' : 'Bait'}</th></tr></thead><tbody>
+        ${a.rows.map(r => `<tr><td class="mono" style="white-space:nowrap">${esc(r.tech_date)}<br><span style="color:var(--text3)">${esc(r.tech)}</span></td>
+          <td><span class="tag ${r.condition === 'Inspected and Checked – OK' ? 'ok' : RPT_DANGER.includes(r.condition) ? 'danger' : 'warn'}" style="white-space:normal">${esc(r.condition)}</span>${r.inspected !== 'Yes' ? `<br><span style="color:var(--danger);font-size:12px">${esc(r.inspected)}</span>` : ''}${r.barcode_match === false ? '<br><span style="color:var(--danger);font-size:12px">Barcode mismatch</span>' : ''}${r.notes ? `<br><span style="font-size:12px;color:var(--text2)">${esc(r.notes)}</span>` : ''}</td>
+          <td style="font-size:12px">${sel.u.unit_type === 'fly' ? (r.catch_count ?? '—') : esc(r.bait_applied) || '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty"><p>Not inspected in this period.</p></div>'}`;
+  }
+  const list = units.map(x => ({ ...x, a: act.byUnit.get(x.u.id) }));
+  const attention = list.filter(x => x.a && x.a.issues).sort((p, q) => (q.a.latestBad - p.a.latestBad) || (q.a.issues - p.a.issues));
+  const never = list.filter(x => !x.a);
+  const row = x => `<div class="ms-unit" onclick="_amap.selUnit='${x.u.id}';renderAmap()"><span class="tag ${x.u.unit_type}">${x.u.unit_type === 'bait' ? 'Bait' : 'Fly'}</span>${esc(x.u.label)} <span style="color:var(--text3);font-size:12px">${esc(x.l.name)}</span>
+      <span class="st">${x.a ? `<b style="color:${x.a.latestBad ? 'var(--danger)' : 'var(--warn)'}">${x.a.issues}</b>` : ''}</span></div>`;
+  return `<div class="map-side-hd">Needs attention (${attention.length})</div>
+    ${attention.map(row).join('') || '<div style="padding:10px 14px;font-size:13px;color:var(--text3)">No issues in this period.</div>'}
+    <div class="map-side-hd" style="position:static">Not inspected in period (${never.length})</div>
+    ${never.map(row).join('') || '<div style="padding:10px 14px;font-size:13px;color:var(--text3)">Every station was inspected.</div>'}
+    <div style="padding:12px 14px;font-size:12px;color:var(--text3)">Click a pin or a station for its full history.</div>`;
+}
+
+// ── Add station dialog (from the tree, the map's Station tool, or the side panel) ──
+let _addUnit = { siteId: null, pos: null };
+function openAddUnit(siteId, locId, pos) {
+  _addUnit = { siteId, pos: pos || null };
+  const site = _sites.find(s => s.id === siteId);
+  const locs = site ? site.locations || [] : [];
+  document.getElementById('mu-loc').innerHTML = '<option value="">Choose location…</option>' + locs.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  document.getElementById('mu-loc').value = locId || '';
+  renderAddUnitMap();
+  openModal('modal-add-unit');
+  setTimeout(() => document.getElementById('mu-label').focus(), 50);
+}
+function renderAddUnitMap() {
+  const site = _sites.find(s => s.id === _addUnit.siteId);
+  const plan = site && parsePlan(site.map_json);
+  const field = document.getElementById('mu-map-field');
+  if (!plan || !planHasContent(plan)) { field.style.display = 'none'; return; }
+  field.style.display = '';
+  const names = {}; (site.locations || []).forEach(l => { names[l.id] = l.name; });
+  const pins = [];
+  (site.locations || []).forEach(l => (l.units || []).forEach(u => { if (u.map_x != null) pins.push(`<div class="apin ${u.unit_type} none" style="left:${u.map_x * 100}%;top:${u.map_y * 100}%;pointer-events:none"><b></b><span>${esc(u.label)}</span></div>`); }));
+  const p = _addUnit.pos;
+  if (p) pins.push(`<div class="apin place sel" style="left:${p.x * 100}%;top:${p.y * 100}%;pointer-events:none"><b><i class="ti ti-plus"></i></b><span>New</span></div>`);
+  const m = document.getElementById('mu-map');
+  m.innerHTML = planSVG(plan, id => names[id] || '', null) + `<div>${pins.join('')}</div>`;
+  document.getElementById('mu-pos-hint').textContent = p ? '— click to move' : '— click the plan to set it (optional)';
+  m.onclick = e => {
+    const r = m.querySelector('svg').getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    _addUnit.pos = { x, y };
+    const area = areaAt(plan, x * plan.w, y * plan.h);
+    if (area) document.getElementById('mu-loc').value = area.loc;
+    renderAddUnitMap();
+  };
+}
+async function addUnit() {
+  const label   = document.getElementById('mu-label').value.trim();
+  const barcode = document.getElementById('mu-barcode').value.trim();
+  const type    = document.getElementById('mu-type').value;
+  const locId   = document.getElementById('mu-loc').value;
+  if (!label || !barcode) { toast('Label and barcode required', 'error'); return; }
+  if (!locId) { toast('Choose the location', 'error'); return; }
+  const dup = _sites.flatMap(s => (s.locations || []).flatMap(l => l.units || [])).find(u => u.barcode === barcode);
+  if (dup && !confirm(`Barcode ${barcode} is already used by ${dup.label}. Add anyway?`)) return;
+  const body = { label, barcode, unit_type: type, location_id: locId };
+  if (_addUnit.pos) { body.map_x = +_addUnit.pos.x.toFixed(5); body.map_y = +_addUnit.pos.y.toFixed(5); }
+  try {
+    await sb('pt_units', { method: 'POST', body: JSON.stringify(body) });
+    closeModal('modal-add-unit');
+    document.getElementById('mu-label').value = '';
+    document.getElementById('mu-barcode').value = '';
+    toast('Station added', 'success');
+    await loadSites();
+    if (document.getElementById('panel-maps').classList.contains('active')) renderAmap();
+  } catch (e) { toast('Error: ' + e.message, 'error'); }
+}
+
 // ── SETTINGS ───────────────────────────────────────────────────────
 function updateSnippet() {
   const anon = document.getElementById('cfg-anon-display').value.trim();
@@ -1735,6 +2417,6 @@ async function changePassword() {
   toast('Password updated', 'success');
 }
 </script>
-<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-12-05-visits</div>
+<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-12-05-maps</div>
 </body>
 </html>

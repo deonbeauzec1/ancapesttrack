@@ -111,6 +111,20 @@ textarea{resize:none}
 .photo-add{border:2px dashed var(--border2);background:var(--surface2);cursor:pointer;flex-direction:column;gap:4px;font-size:12px;color:var(--text2)}
 .photo-add i{font-size:22px}
 .req{color:var(--danger)}
+.map-btn{background:var(--brand-pale);color:var(--brand);border:1px solid rgba(15,76,129,0.2)}
+.map-wrap{flex:1;overflow:auto;background:#e5e7eb;position:relative;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.map-inner{position:relative;width:100%;transform-origin:0 0}
+.map-inner img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
+.pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2}
+.pin b{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.pin.fly b{border-radius:5px}
+.pin span{font-size:9px;font-weight:600;background:rgba(255,255,255,0.9);padding:0 3px;border-radius:3px;margin-top:1px;white-space:nowrap;color:#111827}
+.pin.todo b{background:#9ca3af}.pin.ok b{background:#059669}.pin.bad b{background:#dc2626}.pin.sel b{outline:3px solid #f59e0b}
+.map-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--border);background:var(--surface);font-size:12px;color:var(--text2);flex-shrink:0}
+.map-bar .lg{display:flex;align-items:center;gap:4px}
+.map-bar .lg i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.zoom-btns{position:absolute;right:12px;bottom:64px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.zoom-btns button{width:40px;height:40px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.25);font-size:20px;color:var(--brand);display:flex;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
@@ -120,7 +134,7 @@ textarea{resize:none}
 <div id="screen-login" class="screen active">
   <div class="login-header">
     <div class="login-logo"><i class="ti ti-bug"></i><span>PestTrack</span></div>
-    <div class="login-tagline">Field inspection management · build 2026-12-05a</div>
+    <div class="login-tagline">Field inspection management · build 2026-12-05b</div>
   </div>
   <div class="body">
     <div id="setup-warning" class="setup-card" style="display:none">
@@ -175,6 +189,7 @@ textarea{resize:none}
   </div>
   <div class="body">
     <p class="section-hd" id="loc-site-label"></p>
+    <button class="btn map-btn" id="loc-map-btn" onclick="openSiteMap()" style="display:none"><i class="ti ti-map-2"></i> View site map</button>
     <button class="btn special-btn" onclick="openSpecial()"><i class="ti ti-alert-octagon"></i> Log special visit at this site</button>
     <div id="special-today"></div>
     <p class="section-hd">Routine inspection</p>
@@ -197,10 +212,40 @@ textarea{resize:none}
 <!-- INSPECT -->
 <div id="screen-inspect" class="screen">
   <div class="topbar">
-    <button class="back-btn" onclick="showScreen('screen-units')"><i class="ti ti-arrow-left"></i></button>
+    <button class="back-btn" onclick="leaveInspect()"><i class="ti ti-arrow-left"></i></button>
     <h1 id="inspect-title">Inspect</h1>
   </div>
   <div class="body" id="inspect-body"></div>
+</div>
+
+<!-- SITE MAP -->
+<div id="screen-map" class="screen">
+  <div class="topbar">
+    <button class="back-btn" onclick="showScreen('screen-locations')"><i class="ti ti-arrow-left"></i></button>
+    <h1 id="map-title">Site map</h1>
+    <span style="font-size:12px;color:rgba(255,255,255,0.7)" id="map-count"></span>
+  </div>
+  <div class="map-wrap" id="map-wrap"><div class="map-inner" id="map-inner"></div></div>
+  <div class="zoom-btns" id="zoom-btns">
+    <button onclick="mapZoomBy(1.5)" aria-label="Zoom in"><i class="ti ti-plus"></i></button>
+    <button onclick="mapZoomBy(1/1.5)" aria-label="Zoom out"><i class="ti ti-minus"></i></button>
+  </div>
+  <div class="map-bar">
+    <span class="lg"><i style="background:#9ca3af"></i>To do</span>
+    <span class="lg"><i style="background:#059669"></i>Done</span>
+    <span class="lg"><i style="background:#dc2626"></i>Issue</span>
+    <span style="margin-left:auto" id="map-unplaced"></span>
+  </div>
+</div>
+<div class="modal-backdrop" id="modal-pin">
+  <div class="modal-sheet">
+    <div class="modal-title" id="pin-title"></div>
+    <div class="modal-body" id="pin-body"></div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-ghost" onclick="closeModal('modal-pin')">Close</button>
+      <button class="btn btn-primary" id="pin-go"><i class="ti ti-clipboard-check"></i> Inspect</button>
+    </div>
+  </div>
 </div>
 
 <!-- SPECIAL VISIT -->
@@ -311,6 +356,7 @@ const PhotoStore = {
   put(name, blob) { return this._tx('readwrite', s => s.put(blob, name)); },
   get(name)       { return this._tx('readonly',  s => s.get(name)); },
   del(name)       { return this._tx('readwrite', s => s.delete(name)); },
+  keys()          { return this._tx('readonly',  s => s.getAllKeys()); },
 };
 
 const app = { tech: null, site: null, location: null, unit: null, online: navigator.onLine };
@@ -374,9 +420,10 @@ async function loadRemoteData() {
     const locMap = {};
     locations.forEach(l => { locMap[l.id] = { ...l, units: [] }; });
     units.forEach(u => { if (locMap[u.location_id]) locMap[u.location_id].units.push(u); });
-    const slimU = u => ({ id: u.id, label: u.label, barcode: u.barcode, unit_type: u.unit_type, location_id: u.location_id });
+    const slimU = u => ({ id: u.id, label: u.label, barcode: u.barcode, unit_type: u.unit_type, location_id: u.location_id, map_x: u.map_x ?? null, map_y: u.map_y ?? null });
     const builtSites = sites.map(s => ({
       id: s.id, name: s.name, address: s.address,
+      map_json: s.map_json || null, map_file: s.map_file || null, map_w: s.map_w || null, map_h: s.map_h || null,
       locations: locations.filter(l => l.site_id === s.id).map(l => ({
         id: l.id, name: l.name, icon: l.icon, site_id: l.site_id,
         units: (locMap[l.id].units || []).map(slimU),
@@ -385,6 +432,7 @@ async function loadRemoteData() {
     DB.cachedSites = builtSites;
     DB.cachedTechs = techs.map(t => ({ id: t.id, name: t.name, initials: t.initials }));
     showTechsFromCache();
+    cacheSiteMaps(builtSites); // background; plans are then available offline
   } catch (e) {
     console.warn('Remote load failed, using cache:', e.message);
     showTechsFromCache();
@@ -531,6 +579,7 @@ function selectSite(id) {
   document.getElementById('loc-site-label').textContent = app.site.address || '';
   renderLocations();
   renderSpecialToday();
+  document.getElementById('loc-map-btn').style.display = planHasContent(parsePlan(app.site.map_json)) ? 'flex' : 'none';
   showScreen('screen-locations');
 }
 
@@ -586,6 +635,7 @@ function renderUnits() {
 }
 
 function selectUnit(id) {
+  app.returnTo = 'screen-units';
   app.unit = (app.location.units || []).find(u => u.id === id);
   renderInspectForm();
   showScreen('screen-inspect');
@@ -753,7 +803,7 @@ function saveRecord() {
 
   if (app.online) autoSync();
   updateSyncBanner();
-  setTimeout(() => { renderUnits(); renderLocations(); renderSites(); showScreen('screen-units'); }, 900);
+  setTimeout(() => { renderUnits(); renderLocations(); renderSites(); leaveInspect(); }, 900);
 }
 
 function clearRecord() {
@@ -762,7 +812,7 @@ function clearRecord() {
   DB.pending = DB.pending.filter(r => !(r.unit_id === u.id && r.tech_date === todayKey()));
   toast('Record cleared');
   renderUnits();
-  showScreen('screen-units');
+  leaveInspect();
 }
 
 // ── SYNC ──────────────────────────────────────────────────────────────────────
@@ -867,6 +917,194 @@ function updateSyncBanner() {
   const d = document.getElementById('diag');
   if (d) d.textContent = 'Pending: ' + n + ' · Storage: ' + storageKB() + ' KB · ' + (app.online ? 'online' : 'offline');
 }
+
+// ── PLAN RENDERER (shared: identical copy in index.html and admin.html) ──────
+// A site plan is JSON stored in pt_sites.map_json:
+//   { v:1, w, h, bg_opacity,
+//     areas:  [{ id, loc, x, y, w, h, c }]   loc = pt_locations.id (area = location), c = colour index
+//     walls:  [{ x1, y1, x2, y2 }]
+//     doors:  [{ x1, y1, x2, y2 }]
+//     labels: [{ x, y, t, s }] }
+// Coordinates are plan units (w × h). Station pins use pt_units.map_x/map_y as fractions 0..1.
+const AREA_FILLS = ['#dbeafe', '#dcfce7', '#fef3c7', '#fce7f3', '#e0e7ff', '#ccfbf1', '#fee2e2', '#f3e8ff'];
+function parsePlan(json) {
+  try {
+    const p = json ? JSON.parse(json) : null;
+    if (!p || !p.w || !p.h) return null;
+    for (const k of ['areas', 'walls', 'doors', 'labels']) p[k] = Array.isArray(p[k]) ? p[k] : [];
+    return p;
+  } catch { return null; }
+}
+function planHasContent(p) { return !!p && (p.areas.length + p.walls.length + p.doors.length + p.labels.length) > 0; }
+// locName(id) -> location name or ''. opts: { edit, grid, sel:{k,i}, temp:{k,x1,y1,x2,y2} }
+function planSVG(plan, locName, bgUrl, opts = {}) {
+  const W = plan.w, H = plan.h, ed = !!opts.edit;
+  const hit = ed ? ' style="cursor:move"' : '';
+  let s = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;background:#fff">`;
+  if (opts.grid) s += `<defs><pattern id="pg" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#eef2f7" stroke-width="1"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
+  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 0.35}" style="pointer-events:none"/>`;
+  plan.areas.forEach((a, i) => {
+    const name = a.loc ? locName(a.loc) : '';
+    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.7 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
+    s += `<text x="${a.x + 8}" y="${a.y + 22}" font-size="16" font-weight="600" fill="${name ? '#334155' : '#dc2626'}" font-family="DM Sans,sans-serif" style="pointer-events:none">${esc(name || (ed ? 'Unlinked area' : ''))}</text>`;
+  });
+  plan.walls.forEach((w, i) => {
+    s += `<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="#1f2937" stroke-width="6" stroke-linecap="square" style="pointer-events:none"/>`;
+    if (ed) s += `<line data-k="walls" data-i="${i}" x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="transparent" stroke-width="18"${hit}/>`;
+  });
+  plan.doors.forEach((d, i) => {
+    s += `<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#fff" stroke-width="10" style="pointer-events:none"/>`;
+    s += `<line x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="#b45309" stroke-width="3" stroke-dasharray="6 4" style="pointer-events:none"/>`;
+    if (ed) s += `<line data-k="doors" data-i="${i}" x1="${d.x1}" y1="${d.y1}" x2="${d.x2}" y2="${d.y2}" stroke="transparent" stroke-width="18"${hit}/>`;
+  });
+  plan.labels.forEach((l, i) => {
+    s += `<text data-k="labels" data-i="${i}" x="${l.x}" y="${l.y}" font-size="${l.s || 16}" fill="#475569" font-family="DM Sans,sans-serif" dominant-baseline="central"${hit}>${esc(l.t)}</text>`;
+  });
+  const t = opts.temp;
+  if (t) {
+    if (t.k === 'areas') s += `<rect x="${Math.min(t.x1, t.x2)}" y="${Math.min(t.y1, t.y2)}" width="${Math.abs(t.x2 - t.x1)}" height="${Math.abs(t.y2 - t.y1)}" fill="#dbeafe" fill-opacity="0.6" stroke="#0f4c81" stroke-width="2" stroke-dasharray="6 4"/>`;
+    else s += `<line x1="${t.x1}" y1="${t.y1}" x2="${t.x2}" y2="${t.y2}" stroke="${t.k === 'doors' ? '#b45309' : '#1f2937'}" stroke-width="${t.k === 'doors' ? 3 : 6}" stroke-dasharray="${t.k === 'doors' ? '6 4' : ''}" stroke-linecap="square" opacity="0.7"/>`;
+  }
+  const sel = opts.sel;
+  if (ed && sel && plan[sel.k] && plan[sel.k][sel.i]) {
+    const o = plan[sel.k][sel.i];
+    const hs = (x, y, h) => `<rect data-handle="${h}" x="${x - 7}" y="${y - 7}" width="14" height="14" fill="#fff" stroke="#0f4c81" stroke-width="2" style="cursor:pointer"/>`;
+    if (sel.k === 'areas') s += `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#0f4c81" stroke-width="2" stroke-dasharray="6 4" style="pointer-events:none"/>` + hs(o.x + o.w, o.y + o.h, 'br');
+    else if (sel.k === 'labels') s += `<circle cx="${o.x}" cy="${o.y}" r="5" fill="#0f4c81" style="pointer-events:none"/>`;
+    else s += hs(o.x1, o.y1, 'p1') + hs(o.x2, o.y2, 'p2');
+  }
+  return s + '</svg>';
+}
+
+// ── SITE MAP ─────────────────────────────────────────────────────────────────
+// One floor plan per site. Plans download in the background while online and are kept in
+// IndexedDB (key "map:<file>") so the map also works offline. Pins come from pt_units.map_x/y.
+let _mapZoom = 1, _mapUrl = null, _mapSel = null;
+
+async function fetchMapBlob(file) {
+  const res = await fetch(DB.url + '/maps/' + file, { headers: { 'apikey': DB.anonKey, 'Authorization': 'Bearer ' + DB.anonKey } });
+  if (!res.ok) throw new Error('Map download failed (' + res.status + ')');
+  return res.blob();
+}
+async function cacheSiteMaps(sites) {
+  try {
+    const want = new Set(sites.filter(s => s.map_file).map(s => 'map:' + s.map_file));
+    const have = new Set(await PhotoStore.keys());
+    for (const k of have) if (String(k).startsWith('map:') && !want.has(k)) await PhotoStore.del(k); // replaced plans
+    for (const k of want) if (!have.has(k)) await PhotoStore.put(k, await fetchMapBlob(k.slice(4)));
+  } catch (e) { console.warn('Map caching:', e.message); }
+}
+
+function unitStatus(u) {
+  const r = getRecord(u.id);
+  if (!r) return 'todo';
+  return (r.inspected !== 'Yes' || r.condition !== COND_OPTS[0] || r.barcode_match === false) ? 'bad' : 'ok';
+}
+
+async function openSiteMap() {
+  const site = app.site;
+  const plan = parsePlan(site.map_json);
+  document.getElementById('map-title').textContent = site.name;
+  const inner = document.getElementById('map-inner');
+  if (!plan) { inner.innerHTML = '<div class="empty"><i class="ti ti-map-off"></i><p>No site map yet.</p></div>'; showScreen('screen-map'); return; }
+  // Optional traced background (only if the admin uploaded one). The drawn plan works without it.
+  let bg = null;
+  if (site.map_file) {
+    try { bg = await PhotoStore.get('map:' + site.map_file); } catch (e) { /* ignore */ }
+    if (!bg && app.online) { try { bg = await fetchMapBlob(site.map_file); await PhotoStore.put('map:' + site.map_file, bg); } catch (e) { /* plan still shows */ } }
+  }
+  if (_mapUrl) URL.revokeObjectURL(_mapUrl);
+  _mapUrl = bg ? URL.createObjectURL(bg) : null;
+  _mapZoom = 1;
+  inner.style.width = '100%';
+  const locNames = {};
+  (site.locations || []).forEach(l => { locNames[l.id] = l.name; });
+  inner.innerHTML = planSVG(plan, id => locNames[id] || '', _mapUrl) + '<div id="map-pins"></div>';
+  showScreen('screen-map');
+  renderMapPins();
+  // A landscape plan on a portrait phone would only fill the top of the screen:
+  // open it zoomed to fill the height (max 2.5×), centred. Zoom out for the overview.
+  const wrap = document.getElementById('map-wrap');
+  const fit = wrap.clientHeight / (wrap.clientWidth * plan.h / plan.w);
+  if (fit > 1.15) {
+    mapZoomTo(Math.min(2.5, fit * 0.95), 0, 0);
+    wrap.scrollLeft = (inner.offsetWidth - wrap.clientWidth) / 2;
+    wrap.scrollTop = 0;
+  }
+}
+
+function renderMapPins() {
+  const box = document.getElementById('map-pins');
+  if (!box || !app.site) return;
+  const all = [];
+  (app.site.locations || []).forEach(l => (l.units || []).forEach(u => all.push({ u, l })));
+  const placed = all.filter(x => x.u.map_x != null && x.u.map_y != null);
+  const done = all.filter(x => getRecord(x.u.id)).length;
+  document.getElementById('map-count').textContent = done + '/' + all.length;
+  const unplaced = all.length - placed.length;
+  document.getElementById('map-unplaced').textContent = unplaced ? unplaced + ' not on map' : '';
+  box.innerHTML = placed.map(({ u }) => {
+    const st = unitStatus(u);
+    return `<div class="pin ${u.unit_type} ${st}${_mapSel === u.id ? ' sel' : ''}" style="left:${u.map_x * 100}%;top:${u.map_y * 100}%" onclick="tapPin('${u.id}')">
+      <b><i class="ti ${st === 'ok' ? 'ti-check' : st === 'bad' ? 'ti-exclamation-mark' : (u.unit_type === 'bait' ? 'ti-box' : 'ti-zap')}"></i></b><span>${esc(u.label)}</span></div>`;
+  }).join('');
+}
+
+function tapPin(unitId) {
+  let loc = null, unit = null;
+  (app.site.locations || []).forEach(l => (l.units || []).forEach(u => { if (u.id === unitId) { loc = l; unit = u; } }));
+  if (!unit) return;
+  _mapSel = unitId; renderMapPins();
+  const r = getRecord(unitId);
+  document.getElementById('pin-title').textContent = unit.label;
+  document.getElementById('pin-body').innerHTML =
+    `${unit.unit_type === 'bait' ? 'Bait box' : 'Fly unit'} · ${esc(loc.name)}<br><span style="font-family:'DM Mono',monospace">${esc(unit.barcode)}</span><br>` +
+    (r ? `<b>Done today</b> · ${esc(r.condition)}${r.barcode_match === false ? ' · <span style="color:var(--danger)">barcode mismatch</span>' : ''}` : '<b>Not inspected yet today</b>');
+  document.getElementById('pin-go').innerHTML = `<i class="ti ti-clipboard-check"></i> ${r ? 'Edit inspection' : 'Inspect'}`;
+  document.getElementById('pin-go').onclick = () => {
+    closeModal('modal-pin');
+    app.location = loc; app.unit = unit; app.returnTo = 'screen-map';
+    renderInspectForm();
+    showScreen('screen-inspect');
+  };
+  openModal('modal-pin');
+}
+
+function leaveInspect() {
+  const to = app.returnTo || 'screen-units';
+  showScreen(to);
+  if (to === 'screen-map') renderMapPins();
+}
+
+// Zoom: the plan's width is zoom × screen width; scroll position is adjusted so the
+// point under (cx, cy) stays put. Buttons zoom on the centre, two fingers pinch.
+function mapZoomTo(z, cx, cy) {
+  const wrap = document.getElementById('map-wrap'), inner = document.getElementById('map-inner');
+  z = Math.max(1, Math.min(6, z));
+  if (cx == null) { cx = wrap.clientWidth / 2; cy = wrap.clientHeight / 2; }
+  const fx = (wrap.scrollLeft + cx) / inner.offsetWidth, fy = (wrap.scrollTop + cy) / inner.offsetHeight;
+  _mapZoom = z;
+  inner.style.width = (z * 100) + '%';
+  wrap.scrollLeft = fx * inner.offsetWidth - cx;
+  wrap.scrollTop = fy * inner.offsetHeight - cy;
+}
+function mapZoomBy(f) { mapZoomTo(_mapZoom * f); }
+(function initPinch() {
+  const wrap = document.getElementById('map-wrap');
+  let d0 = 0, z0 = 1, raf = 0;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wrap.addEventListener('touchstart', e => { if (e.touches.length === 2) { d0 = dist(e.touches); z0 = _mapZoom; } }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if (e.touches.length !== 2 || !d0) return;
+    e.preventDefault();
+    const t = e.touches, r = wrap.getBoundingClientRect();
+    const cx = (t[0].clientX + t[1].clientX) / 2 - r.left, cy = (t[0].clientY + t[1].clientY) / 2 - r.top;
+    const z = z0 * dist(t) / d0;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => mapZoomTo(z, cx, cy));
+  }, { passive: false });
+  wrap.addEventListener('touchend', e => { if (e.touches.length < 2) d0 = 0; }, { passive: true });
+})();
 
 // ── SPECIAL VISITS ───────────────────────────────────────────────────────────
 // Out-of-the-ordinary visits (call-outs, sightings, fumigation ...) for the selected site.
