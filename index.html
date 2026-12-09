@@ -115,10 +115,10 @@ textarea{resize:none}
 .map-wrap{flex:1;overflow:auto;background:#e5e7eb;position:relative;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
 .map-inner{position:relative;width:100%;transform-origin:0 0}
 .map-inner img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
-.pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2}
-.pin b{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
-.pin.fly b{border-radius:5px}
-.pin span{font-size:9px;font-weight:600;background:rgba(255,255,255,0.9);padding:0 3px;border-radius:3px;margin-top:1px;white-space:nowrap;color:#111827}
+.pin{position:absolute;transform:translate(-50%,-8px);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2;padding:0 4px 2px}
+.pin b{width:16px;height:16px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:9px}
+.pin.fly b{border-radius:4px}
+.pin span{font-size:8px;font-weight:600;background:rgba(255,255,255,0.9);padding:0 2px;border-radius:2px;margin-top:1px;white-space:nowrap;color:#111827}
 .pin.todo b{background:#9ca3af}.pin.ok b{background:#059669}.pin.bad b{background:#dc2626}.pin.sel b{outline:3px solid #f59e0b}
 .map-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--border);background:var(--surface);font-size:12px;color:var(--text2);flex-shrink:0}
 .map-bar .lg{display:flex;align-items:center;gap:4px}
@@ -134,7 +134,7 @@ textarea{resize:none}
 <div id="screen-login" class="screen active">
   <div class="login-header">
     <div class="login-logo"><i class="ti ti-bug"></i><span>PestTrack</span></div>
-    <div class="login-tagline">Field inspection management · build 2026-12-05b</div>
+    <div class="login-tagline">Field inspection management · build 2026-12-08a</div>
   </div>
   <div class="body">
     <div id="setup-warning" class="setup-card" style="display:none">
@@ -579,7 +579,8 @@ function selectSite(id) {
   document.getElementById('loc-site-label').textContent = app.site.address || '';
   renderLocations();
   renderSpecialToday();
-  document.getElementById('loc-map-btn').style.display = planHasContent(parsePlan(app.site.map_json)) ? 'flex' : 'none';
+  const sp = sitePlan(app.site);
+  document.getElementById('loc-map-btn').style.display = sp && (planHasContent(sp) || app.site.map_file) ? 'flex' : 'none';
   showScreen('screen-locations');
 }
 
@@ -935,6 +936,15 @@ function parsePlan(json) {
     return p;
   } catch { return null; }
 }
+// An uploaded image on its own is a usable map: give it an empty drawing in the image's shape.
+function sitePlan(site) {
+  if (!site) return null;
+  const p = parsePlan(site.map_json);
+  if (p) return p;
+  if (!site.map_file) return null;
+  const h = site.map_w && site.map_h ? Math.round(1000 * site.map_h / site.map_w / 10) * 10 : 700;
+  return { v: 1, w: 1000, h, bg_opacity: 1, areas: [], walls: [], doors: [], labels: [] };
+}
 function planHasContent(p) { return !!p && (p.areas.length + p.walls.length + p.doors.length + p.labels.length) > 0; }
 // locName(id) -> location name or ''. opts: { edit, grid, sel:{k,i}, temp:{k,x1,y1,x2,y2} }
 function planSVG(plan, locName, bgUrl, opts = {}) {
@@ -942,10 +952,10 @@ function planSVG(plan, locName, bgUrl, opts = {}) {
   const hit = ed ? ' style="cursor:move"' : '';
   let s = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;background:#fff">`;
   if (opts.grid) s += `<defs><pattern id="pg" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#eef2f7" stroke-width="1"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
-  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 0.35}" style="pointer-events:none"/>`;
+  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 1}" style="pointer-events:none"/>`;
   plan.areas.forEach((a, i) => {
     const name = a.loc ? locName(a.loc) : '';
-    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.7 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
+    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.3 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
     s += `<text x="${a.x + 8}" y="${a.y + 22}" font-size="16" font-weight="600" fill="${name ? '#334155' : '#dc2626'}" font-family="DM Sans,sans-serif" style="pointer-events:none">${esc(name || (ed ? 'Unlinked area' : ''))}</text>`;
   });
   plan.walls.forEach((w, i) => {
@@ -1003,7 +1013,7 @@ function unitStatus(u) {
 
 async function openSiteMap() {
   const site = app.site;
-  const plan = parsePlan(site.map_json);
+  const plan = sitePlan(site);
   document.getElementById('map-title').textContent = site.name;
   const inner = document.getElementById('map-inner');
   if (!plan) { inner.innerHTML = '<div class="empty"><i class="ti ti-map-off"></i><p>No site map yet.</p></div>'; showScreen('screen-map'); return; }

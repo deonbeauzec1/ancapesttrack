@@ -1,6 +1,6 @@
 // PestTrack Service Worker — offline-first caching strategy
-const CACHE_NAME = 'pesttrack-v20';
-const RUNTIME_CACHE = 'pesttrack-runtime-v20';
+const CACHE_NAME = 'pesttrack-v21';
+const RUNTIME_CACHE = 'pesttrack-runtime-v21';
 
 // Files to pre-cache on install (app shell)
 const PRECACHE_URLS = [

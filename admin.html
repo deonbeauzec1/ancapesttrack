@@ -209,10 +209,10 @@ textarea{resize:vertical;min-height:80px}
 .amap-inner{position:relative;width:100%}
 .amap-inner img{width:100%;display:block;user-select:none;-webkit-user-drag:none}
 .amap-inner.placing{cursor:crosshair}
-.apin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2;user-select:none}
-.apin b{width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700}
-.apin.fly b{border-radius:5px}
-.apin span{font-size:10px;font-weight:600;background:rgba(255,255,255,0.92);padding:0 4px;border-radius:3px;margin-top:1px;white-space:nowrap;color:#111827}
+.apin{position:absolute;transform:translate(-50%,-7px);display:flex;flex-direction:column;align-items:center;cursor:pointer;z-index:2;user-select:none}
+.apin b{width:14px;height:14px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-weight:700}
+.apin.fly b{border-radius:3px}
+.apin span{font-size:9px;font-weight:600;background:rgba(255,255,255,0.92);padding:0 3px;border-radius:2px;margin-top:1px;white-space:nowrap;color:#111827}
 .apin.none b{background:#9ca3af}.apin.ok b{background:#059669}.apin.warn b{background:#d97706}.apin.bad b{background:#dc2626}.apin.place b{background:var(--brand)}
 .apin.sel b{outline:3px solid #f59e0b}
 .apin.dragging{cursor:grabbing;z-index:5}
@@ -230,8 +230,9 @@ textarea{resize:vertical;min-height:80px}
 .seg button.on{background:var(--brand);color:#fff}
 .rpt-map{position:relative;width:100%;margin-top:6px;break-inside:avoid;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden}
 .rpt-map img{width:100%;display:block}
-.rpt-map .apin b{width:14px;height:14px;border-width:1.5px;font-size:0}
-.rpt-map .apin span{font-size:8px}
+.rpt-map .apin{transform:translate(-50%,-5px)}
+.rpt-map .apin b{width:10px;height:10px;border-width:1px;font-size:0}
+.rpt-map .apin span{font-size:7px}
 
 /* VISIT REPORT */
 .rpt{background:#fff;color:#111827;border:1px solid var(--border);border-radius:var(--radius);padding:28px 32px;max-width:960px;font-size:13px;line-height:1.45}
@@ -1641,7 +1642,10 @@ async function openVisitReport(key, date) {
       sbAll(`pest_inspections?${siteFilter}&tech_date=eq.${date}&select=*&order=timestamp.asc`),
       sbAll(`pt_special_visits?${siteFilter}&tech_date=eq.${date}&select=*&order=timestamp.asc`).catch(() => []),
     ]);
-    out.innerHTML = buildReport(key, date, insp, specials);
+    const st = _sites.find(s => s.id === key);
+    let bg = null;
+    if (st && st.map_file) { try { bg = await adminBlobURL('/maps/' + encodeURIComponent(st.map_file)); } catch (e) { /* plan without image */ } }
+    out.innerHTML = buildReport(key, date, insp, specials, bg);
     _rptPhotos = hydratePhotos(out);
   } catch (e) {
     out.innerHTML = '<div class="card" style="color:var(--danger)">Could not build report: ' + esc(e.message) + '</div>';
@@ -1662,7 +1666,7 @@ async function printVisitReport() {
   setTimeout(() => { window.print(); document.title = title; root.innerHTML = ''; }, 50);
 }
 
-function buildReport(key, date, insp, specials) {
+function buildReport(key, date, insp, specials, bgUrl) {
   const { site, units } = siteUnits(key);
   const siteName = site?.name || insp[0]?.site_name || specials[0]?.site_name || 'Unknown site';
   const heading = localStorage.getItem('pt_report_heading') || '';
@@ -1737,15 +1741,15 @@ function buildReport(key, date, insp, specials) {
     </div>
 
     ${(() => {
-      const plan = site && parsePlan(site.map_json);
-      if (!planHasContent(plan)) return '';
+      const plan = site && sitePlan(site);
+      if (!plan) return '';
       const names = {}; (site.locations || []).forEach(l => { names[l.id] = l.name; });
       const pins = units.filter(u => u.map_x != null).map(u => {
         const r = latest.get(u.id);
         const st = !r ? 'none' : (RPT_ISSUES.includes(r.condition) || (r.inspected && r.inspected !== 'Yes') || r.barcode_match === false) ? 'bad' : 'ok';
         return `<div class="apin ${u.unit_type} ${st}" style="left:${u.map_x * 100}%;top:${u.map_y * 100}%"><b></b><span>${esc(u.label)}</span></div>`;
       }).join('');
-      return `<h2>Site map</h2><div class="rpt-map">${planSVG(plan, id => names[id] || '', null)}<div>${pins}</div></div>
+      return `<h2>Site map</h2><div class="rpt-map">${planSVG(plan, id => names[id] || '', bgUrl)}<div>${pins}</div></div>
         <div class="muted" style="font-size:11px;margin-top:4px"><span style="color:#059669">●</span> OK &nbsp; <span style="color:#dc2626">●</span> Issue &nbsp; <span style="color:#9ca3af">●</span> Not checked</div>`;
     })()}
 
@@ -1821,6 +1825,15 @@ function parsePlan(json) {
     return p;
   } catch { return null; }
 }
+// An uploaded image on its own is a usable map: give it an empty drawing in the image's shape.
+function sitePlan(site) {
+  if (!site) return null;
+  const p = parsePlan(site.map_json);
+  if (p) return p;
+  if (!site.map_file) return null;
+  const h = site.map_w && site.map_h ? Math.round(1000 * site.map_h / site.map_w / 10) * 10 : 700;
+  return { v: 1, w: 1000, h, bg_opacity: 1, areas: [], walls: [], doors: [], labels: [] };
+}
 function planHasContent(p) { return !!p && (p.areas.length + p.walls.length + p.doors.length + p.labels.length) > 0; }
 // locName(id) -> location name or ''. opts: { edit, grid, sel:{k,i}, temp:{k,x1,y1,x2,y2} }
 function planSVG(plan, locName, bgUrl, opts = {}) {
@@ -1828,10 +1841,10 @@ function planSVG(plan, locName, bgUrl, opts = {}) {
   const hit = ed ? ' style="cursor:move"' : '';
   let s = `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;background:#fff">`;
   if (opts.grid) s += `<defs><pattern id="pg" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#eef2f7" stroke-width="1"/></pattern></defs><rect width="${W}" height="${H}" fill="url(#pg)"/>`;
-  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 0.35}" style="pointer-events:none"/>`;
+  if (bgUrl) s += `<image href="${bgUrl}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 1}" style="pointer-events:none"/>`;
   plan.areas.forEach((a, i) => {
     const name = a.loc ? locName(a.loc) : '';
-    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.7 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
+    s += `<rect data-k="areas" data-i="${i}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" fill="${AREA_FILLS[(a.c || 0) % AREA_FILLS.length]}" fill-opacity="${bgUrl ? 0.3 : 1}" stroke="#94a3b8" stroke-width="2"${hit}/>`;
     s += `<text x="${a.x + 8}" y="${a.y + 22}" font-size="16" font-weight="600" fill="${name ? '#334155' : '#dc2626'}" font-family="DM Sans,sans-serif" style="pointer-events:none">${esc(name || (ed ? 'Unlinked area' : ''))}</text>`;
   });
   plan.walls.forEach((w, i) => {
@@ -1870,7 +1883,7 @@ const _amap = { siteId: null, mode: 'edit', plan: null, bgUrl: null, tool: 'sele
 const PLAN_SIZES = { landscape: [1000, 700], portrait: [700, 1000], wide: [1400, 700], square: [1000, 1000] };
 const SNAP = 10;
 
-function newPlan() { return { v: 1, w: 1000, h: 700, bg_opacity: 0.35, areas: [], walls: [], doors: [], labels: [] }; }
+function newPlan() { return { v: 1, w: 1000, h: 700, bg_opacity: 1, areas: [], walls: [], doors: [], labels: [] }; }
 function amSite() { return _sites.find(s => s.id === _amap.siteId); }
 function amLocName(id) { const l = (amSite()?.locations || []).find(x => x.id === id); return l ? l.name : ''; }
 function amUnits() { const out = []; (amSite()?.locations || []).forEach(l => (l.units || []).forEach(u => out.push({ u, l }))); return out; }
@@ -1878,6 +1891,7 @@ function areaAt(plan, x, y) { // smallest linked area containing the point
   return plan.areas.filter(a => a.loc && x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)
     .sort((a, b) => a.w * a.h - b.w * b.h)[0] || null;
 }
+const MAP_COLS_MSG = 'The server did not store the map. Run add_site_maps.sql on the PestTrack database, then restart the PestTrack server, and try again.';
 async function adminBlobURL(pathname) {
   const r = await fetch(S.url + pathname, { headers: { 'apikey': S.key, 'Authorization': `Bearer ${S.key}` } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -1891,7 +1905,7 @@ function openMapFor(siteId) {
 }
 function fillMapSiteSelect() {
   const sel = document.getElementById('map-site');
-  sel.innerHTML = _sites.map(s => `<option value="${s.id}">${esc(s.name)}${parsePlan(s.map_json) ? '' : ' (no plan yet)'}</option>`).join('');
+  sel.innerHTML = _sites.map(s => `<option value="${s.id}">${esc(s.name)}${sitePlan(s) ? '' : ' (no plan yet)'}</option>`).join('');
   if (_amap.siteId) sel.value = _amap.siteId;
 }
 async function loadMapSite(siteId) {
@@ -1900,10 +1914,10 @@ async function loadMapSite(siteId) {
   fillMapSiteSelect();
   const site = amSite();
   if (!site) return;
-  _amap.plan = parsePlan(site.map_json) || newPlan();
+  _amap.plan = sitePlan(site) || newPlan();
   _amap.sel = null; _amap.undo = []; _amap.placing = null; _amap.selUnit = null; _amap.zoom = 1; _amap.act = null;
   _amap.bgUrl = null;
-  setMapStatus(parsePlan(site.map_json) ? '' : 'New plan — draw areas first, then add stations');
+  setMapStatus(sitePlan(site) ? '' : 'New plan — upload an image of the plan, or draw areas, then add stations');
   renderAmap();
   if (site.map_file) {
     try {
@@ -2010,10 +2024,10 @@ function renderAmapSide() {
         <button class="btn btn-ghost btn-sm" onclick="openAddLoc('${site.id}')"><i class="ti ti-plus"></i> Location</button>
       </div>
       <div class="field"><label>Plan shape</label><select onchange="setPlanSize(this.value)">${Object.keys(PLAN_SIZES).map(k => `<option value="${k}"${PLAN_SIZES[k][0] === plan.w && PLAN_SIZES[k][1] === plan.h ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${PLAN_SIZES[k].join(' × ')})</option>`).join('')}${Object.values(PLAN_SIZES).some(v => v[0] === plan.w && v[1] === plan.h) ? '' : `<option selected>Custom (${plan.w} × ${plan.h})</option>`}</select></div>
-      <div class="field"><label>Trace over a photo / PDF (optional)</label>
+      <div class="field"><label>Map image (photo / PDF of the plan)</label>
         <div style="display:flex;gap:6px;align-items:center">
           <label class="btn btn-ghost btn-sm" style="cursor:pointer"><i class="ti ti-photo-up"></i> ${site.map_file ? 'Replace' : 'Upload'}<input type="file" accept="image/png,image/jpeg,application/pdf" style="display:none" onchange="uploadSiteMap(this)"></label>
-          ${site.map_file ? `<input type="range" min="0" max="1" step="0.05" value="${plan.bg_opacity ?? 0.35}" oninput="setBgOpacity(this.value)" title="Background strength" style="flex:1;padding:0">
+          ${site.map_file ? `<input type="range" min="0.1" max="1" step="0.05" value="${plan.bg_opacity ?? 1}" oninput="setBgOpacity(this.value)" title="Image strength" style="flex:1;padding:0">
           <button class="btn btn-ghost btn-sm" onclick="removeBg()" title="Remove background"><i class="ti ti-x"></i></button>` : ''}
         </div></div>
     </div>
@@ -2037,7 +2051,8 @@ async function savePlan() {
   const json = JSON.stringify(_amap.plan);
   try {
     setMapStatus('Saving…');
-    await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_json: json, map_updated_at: new Date().toISOString() }) });
+    const rows = await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_json: json, map_updated_at: new Date().toISOString() }) });
+    if (!rows || !rows[0] || rows[0].map_json == null) throw new Error(MAP_COLS_MSG);
     site.map_json = json;
     setMapStatus('Saved ' + new Date().toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' }));
   } catch (e) { setMapStatus('NOT SAVED — ' + e.message.slice(0, 80)); toast('Plan not saved: ' + e.message, 'error'); }
@@ -2275,18 +2290,24 @@ async function uploadSiteMap(input) {
     setMapStatus('Uploading…');
     const r = await fetch(S.url + '/maps/' + name, { method: 'PUT', headers: { 'Content-Type': ext === 'png' ? 'image/png' : 'image/jpeg', 'apikey': S.key, 'Authorization': `Bearer ${S.key}` }, body: blob });
     if (!r.ok) throw new Error(await r.text());
-    await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_file: name, map_w: c.width, map_h: c.height, map_updated_at: new Date().toISOString() }) });
+    const rows = await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_file: name, map_w: c.width, map_h: c.height, map_updated_at: new Date().toISOString() }) });
+    if (!rows || !rows[0] || rows[0].map_file !== name) throw new Error(MAP_COLS_MSG);
     site.map_file = name; site.map_w = c.width; site.map_h = c.height;
-    // Empty plan: match its shape to the image so tracing lines up.
-    if (!planHasContent(_amap.plan)) { _amap.plan.w = 1000; _amap.plan.h = Math.round(1000 * c.height / c.width / 10) * 10; scheduleSave(); }
+    // The image is the map: show it at full strength and save the plan with it.
+    // If nothing is drawn yet, match the plan's shape to the image so stations line up with it.
+    pushUndo();
+    _amap.plan.bg_opacity = 1;
+    if (!planHasContent(_amap.plan)) { _amap.plan.w = 1000; _amap.plan.h = Math.round(1000 * c.height / c.width / 10) * 10; }
+    scheduleSave();
     if (_amap.bgUrl) URL.revokeObjectURL(_amap.bgUrl);
     _amap.bgUrl = URL.createObjectURL(blob);
-    setMapStatus('Background uploaded — trace areas and walls over it');
+    setMapStatus('Map image saved — add stations, or draw areas over it');
     renderAmap();
   } catch (e) { setMapStatus(''); toast('Upload failed: ' + e.message, 'error'); }
 }
 async function removeBg() {
   const site = amSite(); if (!site) return;
+  if (!confirm('Remove the map image from ' + site.name + '? Drawn areas and stations stay.')) return;
   try {
     await sb(`pt_sites?id=eq.${site.id}`, { method: 'PATCH', body: JSON.stringify({ map_file: null, map_w: null, map_h: null }) });
     site.map_file = null; if (_amap.bgUrl) URL.revokeObjectURL(_amap.bgUrl); _amap.bgUrl = null; renderAmap();
@@ -2353,9 +2374,9 @@ function openAddUnit(siteId, locId, pos) {
 }
 function renderAddUnitMap() {
   const site = _sites.find(s => s.id === _addUnit.siteId);
-  const plan = site && parsePlan(site.map_json);
+  const plan = site && sitePlan(site);
   const field = document.getElementById('mu-map-field');
-  if (!plan || !planHasContent(plan)) { field.style.display = 'none'; return; }
+  if (!plan) { field.style.display = 'none'; return; }
   field.style.display = '';
   const names = {}; (site.locations || []).forEach(l => { names[l.id] = l.name; });
   const pins = [];
@@ -2363,7 +2384,12 @@ function renderAddUnitMap() {
   const p = _addUnit.pos;
   if (p) pins.push(`<div class="apin place sel" style="left:${p.x * 100}%;top:${p.y * 100}%;pointer-events:none"><b><i class="ti ti-plus"></i></b><span>New</span></div>`);
   const m = document.getElementById('mu-map');
-  m.innerHTML = planSVG(plan, id => names[id] || '', null) + `<div>${pins.join('')}</div>`;
+  const bg = site.map_file && _amap.siteId === site.id ? _amap.bgUrl : null;
+  m.innerHTML = planSVG(plan, id => names[id] || '', bg) + `<div>${pins.join('')}</div>`;
+  if (site.map_file && !bg) adminBlobURL('/maps/' + encodeURIComponent(site.map_file)).then(u => {
+    const svg = m.querySelector('svg'); if (!svg) return;
+    svg.insertAdjacentHTML('afterbegin', `<image href="${u}" x="0" y="0" width="${plan.w}" height="${plan.h}" preserveAspectRatio="xMidYMid meet" opacity="${plan.bg_opacity ?? 1}" style="pointer-events:none"/>`);
+  }).catch(() => {});
   document.getElementById('mu-pos-hint').textContent = p ? '— click to move' : '— click the plan to set it (optional)';
   m.onclick = e => {
     const r = m.querySelector('svg').getBoundingClientRect();
@@ -2417,6 +2443,6 @@ async function changePassword() {
   toast('Password updated', 'success');
 }
 </script>
-<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-12-05-maps</div>
+<div style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;z-index:9999;font-family:monospace">build:2026-12-08-maps</div>
 </body>
 </html>
