@@ -1,6 +1,6 @@
 // PestTrack Service Worker — offline-first caching strategy
-const CACHE_NAME = 'pesttrack-v21';
-const RUNTIME_CACHE = 'pesttrack-runtime-v21';
+const CACHE_NAME = 'pesttrack-v22';
+const RUNTIME_CACHE = 'pesttrack-runtime-v22';
 
 // Files to pre-cache on install (app shell)
 const PRECACHE_URLS = [
@@ -48,18 +48,39 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   if (url.pathname.startsWith('/rest/v1/')) return;
 
-  // App shell & CDN assets: cache-first
-  if (url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.endsWith('.json') ||
-      CDN_HOSTS.some(h => url.hostname.includes(h))) {
+  // App pages (index.html, admin.html, manifest): NETWORK-FIRST so a new deploy shows up on the
+  // next load. Falls back to the cached copy when offline or when the network takes > 4 s.
+  // (Cache-first here kept browsers on old builds until the cache was cleared by hand.)
+  const isPage = url.origin === self.location.origin &&
+    (url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.endsWith('.json'));
+  if (isPage) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await Promise.race([
+          fetch(event.request, { cache: 'no-cache' }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000)),
+        ]);
+        if (response && response.status === 200) cache.put(event.request, response.clone());
+        return response;
+      } catch (e) {
+        return (await caches.match(event.request)) || (await caches.match('/index.html')) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // CDN assets (fonts, icons, scanner library): cache-first — versioned URLs, rarely change
+  if (CDN_HOSTS.some(h => url.hostname.includes(h))) {
     event.respondWith(
       caches.match(event.request).then(cached => {
         if (cached) return cached;
         return fetch(event.request).then(response => {
-          if (!response || response.status !== 200) return response;
+          if (!response || (response.status !== 200 && response.type !== 'opaque')) return response;
           const clone = response.clone();
           caches.open(RUNTIME_CACHE).then(cache => cache.put(event.request, clone));
           return response;
-        }).catch(() => caches.match('/index.html'));
+        });
       })
     );
     return;
